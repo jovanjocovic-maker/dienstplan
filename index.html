@@ -144,6 +144,23 @@
         </div>
     </div>
 
+    <div class="modal-overlay" id="employeeModal">
+        <div class="modal">
+            <div class="modal-title">✏️ Mitarbeiter bearbeiten</div>
+            <div class="form-group"><label class="form-label">Name</label><input type="text" class="form-input" id="editEmpName"></div>
+            <div class="form-row">
+                <div class="form-group"><label class="form-label">Prozent</label><input type="number" class="form-input" id="editEmpPercent" min="0" max="100"></div>
+                <div class="form-group"><label class="form-label">Urlaub (Tage)</label><input type="number" class="form-input" id="editEmpVacation" min="0"></div>
+            </div>
+            <div class="form-group"><label class="form-label">Rolle</label><select class="form-select" id="editEmpRole"><option value="FA">Facharzt (FA)</option><option value="AA">Assistenzarzt (AA)</option></select></div>
+            <div class="info-box">Tipp: 0 % = Mitarbeiter bleibt gespeichert, wird aber nicht eingeplant.</div>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" onclick="closeModal('employeeModal')">Abbrechen</button>
+                <button class="btn btn-primary" style="width:auto" onclick="saveEmployeeEdit()">💾 Speichern</button>
+            </div>
+        </div>
+    </div>
+
     <div class="modal-overlay" id="deleteModal">
         <div class="modal">
             <div class="modal-title">Löschen?</div>

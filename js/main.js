@@ -1,9 +1,9 @@
 // Start der Anwendung
 // ========== INIT ==========
 function init() {
-    const saved = localStorage.getItem('dienstplaner_v15');
-    if (saved) {
-        const parsed = JSON.parse(saved);
+    requestPersistentStorage();
+    const parsed = loadData();
+    if (parsed) {
         // Gespeichertes Team statt Standard-Team laden
         if(parsed.employees) data.employees = parsed.employees; 
         data = { ...data, ...parsed };

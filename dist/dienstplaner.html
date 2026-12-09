@@ -294,6 +294,23 @@ main { padding: 16px; max-width: 1200px; margin: 0 auto; }
         </div>
     </div>
 
+    <div class="modal-overlay" id="employeeModal">
+        <div class="modal">
+            <div class="modal-title">✏️ Mitarbeiter bearbeiten</div>
+            <div class="form-group"><label class="form-label">Name</label><input type="text" class="form-input" id="editEmpName"></div>
+            <div class="form-row">
+                <div class="form-group"><label class="form-label">Prozent</label><input type="number" class="form-input" id="editEmpPercent" min="0" max="100"></div>
+                <div class="form-group"><label class="form-label">Urlaub (Tage)</label><input type="number" class="form-input" id="editEmpVacation" min="0"></div>
+            </div>
+            <div class="form-group"><label class="form-label">Rolle</label><select class="form-select" id="editEmpRole"><option value="FA">Facharzt (FA)</option><option value="AA">Assistenzarzt (AA)</option></select></div>
+            <div class="info-box">Tipp: 0 % = Mitarbeiter bleibt gespeichert, wird aber nicht eingeplant.</div>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" onclick="closeModal('employeeModal')">Abbrechen</button>
+                <button class="btn btn-primary" style="width:auto" onclick="saveEmployeeEdit()">💾 Speichern</button>
+            </div>
+        </div>
+    </div>
+
     <div class="modal-overlay" id="deleteModal">
         <div class="modal">
             <div class="modal-title">Löschen?</div>
@@ -364,7 +381,39 @@ let selectedRuleShifts = new Set();
 </script>
     <script>
 // Speichern im Browser (localStorage) + Backup/Wiederherstellung (JSON)
-function saveData() { localStorage.setItem('dienstplaner_v15', JSON.stringify(data)); }
+//
+// WICHTIG: Der Schlüssel 'dienstplaner_v15' darf NICHT geändert werden,
+// sonst findet eine neue Version die gespeicherten Daten nicht mehr.
+const STORAGE_KEY = 'dienstplaner_v15';
+let storageWarned = false;
+
+function saveData() {
+    try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    } catch (err) {
+        // z. B. privater Modus in Safari oder Speicher voll
+        if (!storageWarned) {
+            showToast('⚠️ Speichern nicht möglich – bitte Backup herunterladen!', 'error');
+            storageWarned = true;
+        }
+    }
+}
+
+function loadData() {
+    try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        return saved ? JSON.parse(saved) : null;
+    } catch (err) {
+        return null;
+    }
+}
+
+// Browser bitten, die Daten dauerhaft zu behalten (Safari/Chrome löschen sonst evtl. nach längerer Nichtnutzung)
+function requestPersistentStorage() {
+    if (navigator.storage && navigator.storage.persist) {
+        navigator.storage.persist().catch(() => {});
+    }
+}
 
 // ========== BACKUP / RESTORE ==========
 function exportBackup() {
@@ -501,8 +550,10 @@ function showPage(pageId, btn) {
 }
 </script>
     <script>
-// Reiter Team: Mitarbeiter
-// ========== EMPLOYEES ==========
+// Reiter Team: Mitarbeiter anlegen, bearbeiten, löschen
+// Jede Änderung wird sofort gespeichert (saveData) und bleibt erhalten.
+
+// ========== ANLEGEN ==========
 function addEmployee() {
     const name = document.getElementById('empName').value.trim();
     if (!name || data.employees.some(e => e.name === name)) { showToast('Ungültiger Name!', 'error'); return; }
@@ -511,17 +562,83 @@ function addEmployee() {
     saveData(); renderEmployees(); showToast('Hinzugefügt!', 'success');
 }
 
-function deleteEmployee(name) {
-    deleteCallback = () => { data.employees = data.employees.filter(e => e.name !== name); data.permanentRules = data.permanentRules.filter(r => r.employee !== name); saveData(); renderAll(); };
+// ========== BEARBEITEN ==========
+let editEmployeeIndex = null;
+
+function openEmployeeEdit(i) {
+    const e = data.employees[i];
+    if (!e) return;
+    editEmployeeIndex = i;
+    document.getElementById('editEmpName').value = e.name;
+    document.getElementById('editEmpPercent').value = e.percent;
+    document.getElementById('editEmpVacation').value = e.vacation;
+    document.getElementById('editEmpRole').value = e.role;
+    openModal('employeeModal');
+}
+
+function saveEmployeeEdit() {
+    const e = data.employees[editEmployeeIndex];
+    if (!e) return;
+    const newName = document.getElementById('editEmpName').value.trim();
+    const percent = parseInt(document.getElementById('editEmpPercent').value);
+    const vacation = parseInt(document.getElementById('editEmpVacation').value);
+    const role = document.getElementById('editEmpRole').value;
+
+    if (!newName) { showToast('Name fehlt!', 'error'); return; }
+    if (newName !== e.name && data.employees.some(x => x.name === newName)) { showToast('Name existiert bereits!', 'error'); return; }
+    if (isNaN(percent) || percent < 0 || percent > 100) { showToast('Prozent: 0–100!', 'error'); return; }
+    if (isNaN(vacation) || vacation < 0) { showToast('Urlaubstage ungültig!', 'error'); return; }
+
+    if (newName !== e.name) renameEmployeeEverywhere(e.name, newName);
+    e.percent = percent;
+    e.vacation = vacation;
+    e.role = role;
+
+    if (data.currentPlan) recalcStats();
+    saveData();
+    closeModal('employeeModal');
+    renderAll();
+    showToast('Gespeichert!', 'success');
+}
+
+// Bei Umbenennung: Name in Wünschen, Dauerregeln und aktuellem Plan mitändern
+function renameEmployeeEverywhere(oldName, newName) {
+    const emp = data.employees.find(x => x.name === oldName);
+    if (emp) emp.name = newName;
+
+    for (const dk of Object.keys(data.wishes)) {
+        const w = data.wishes[dk];
+        if (w && oldName in w) { w[newName] = w[oldName]; delete w[oldName]; }
+    }
+    for (const r of data.permanentRules) {
+        if (r.employee === oldName) r.employee = newName;
+    }
+    const plan = data.currentPlan;
+    if (plan) {
+        for (const key of Object.keys(plan)) {
+            if (plan[key] === oldName) plan[key] = newName;
+            const m = key.match(/^(\d+)_(AZV|Urlaub)_(.+)$/);
+            if (m && m[3] === oldName) { plan[`${m[1]}_${m[2]}_${newName}`] = plan[key]; delete plan[key]; }
+        }
+    }
+}
+
+// ========== LÖSCHEN ==========
+function deleteEmployee(i) {
+    const e = data.employees[i];
+    if (!e) return;
+    const name = e.name;
+    deleteCallback = () => { data.employees = data.employees.filter(x => x.name !== name); data.permanentRules = data.permanentRules.filter(r => r.employee !== name); saveData(); renderAll(); };
     document.getElementById('deleteText').textContent = `"${name}" wirklich löschen?`;
     openModal('deleteModal');
 }
 
 function confirmDelete() { if (deleteCallback) deleteCallback(); deleteCallback = null; closeModal('deleteModal'); }
 
+// ========== ANZEIGE ==========
 function renderEmployees() {
     document.getElementById('empList').innerHTML = data.employees.length === 0 ? '<div style="text-align:center;color:var(--text-muted)">Keine Mitarbeiter</div>' :
-        data.employees.map(e => `<div class="emp-item"><div class="emp-avatar ${e.role.toLowerCase()}">${e.name[0]}</div><div class="emp-info"><div class="emp-name">${e.name}</div><div class="emp-details">${e.role} · ${e.percent}% · ${e.vacation}d Urlaub</div></div><button class="btn-icon danger" onclick="deleteEmployee('${e.name}')">✕</button></div>`).join('');
+        data.employees.map((e, i) => `<div class="emp-item"><div class="emp-avatar ${e.role.toLowerCase()}">${e.name[0]}</div><div class="emp-info" onclick="openEmployeeEdit(${i})" style="cursor:pointer"><div class="emp-name">${e.name}</div><div class="emp-details">${e.role} · ${e.percent}% · ${e.vacation} Tage Urlaub</div></div><button class="btn-icon" title="Bearbeiten" onclick="openEmployeeEdit(${i})">✏️</button><button class="btn-icon danger" title="Löschen" onclick="deleteEmployee(${i})">✕</button></div>`).join('');
 }
 </script>
     <script>
@@ -1322,9 +1439,9 @@ function exportExcel() {
 // Start der Anwendung
 // ========== INIT ==========
 function init() {
-    const saved = localStorage.getItem('dienstplaner_v15');
-    if (saved) {
-        const parsed = JSON.parse(saved);
+    requestPersistentStorage();
+    const parsed = loadData();
+    if (parsed) {
         // Gespeichertes Team statt Standard-Team laden
         if(parsed.employees) data.employees = parsed.employees; 
         data = { ...data, ...parsed };
