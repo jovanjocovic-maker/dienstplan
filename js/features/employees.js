@@ -139,6 +139,6 @@ function renderEmployees() {
         list.map(e => {
             const full = findEmployee(e.id);
             const since = full.startMonth > FIRST_MONTH ? ` · seit ${monthLabelLong(full.startMonth)}` : '';
-            return `<div class="emp-item"><div class="emp-avatar ${e.role.toLowerCase()}">${esc(e.name[0] || '?')}</div><div class="emp-info" onclick="openEmployeeEdit('${e.id}')" style="cursor:pointer"><div class="emp-name">${esc(e.name)}</div><div class="emp-details">${e.role} · ${e.percent}% · ${e.vacation} Tage Urlaub${since}</div></div><button class="btn-icon" title="Bearbeiten" onclick="openEmployeeEdit('${e.id}')">✏️</button><button class="btn-icon danger" title="Entfernen" onclick="deleteEmployee('${e.id}')">✕</button></div>`;
+            return `<div class="emp-item"><div class="emp-avatar ${e.role.toLowerCase()}">${esc(e.name[0] || '?')}</div><div class="emp-info" onclick="openProfile('${e.id}')" style="cursor:pointer"><div class="emp-name">${esc(e.name)}</div><div class="emp-details">${e.role} · ${e.percent}% · ${e.vacation} Tage Urlaub${since}</div><div class="emp-ot ${hoursClass(overtimeEnd(full, mk))}">⏱️ ${fmtHours(overtimeEnd(full, mk))}</div></div><button class="btn-icon" title="Bearbeiten" onclick="openEmployeeEdit('${e.id}')">✏️</button><button class="btn-icon danger" title="Entfernen" onclick="deleteEmployee('${e.id}')">✕</button></div>`;
         }).join('');
 }

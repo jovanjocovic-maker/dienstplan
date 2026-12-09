@@ -24,6 +24,7 @@ css/style.css              Izgled (boje, raspored)
 
 js/core/                   Osnova – koriste je svi ostali delovi
   config.js                Tipovi smena (sati, oznake), meseci, dani
+  (features/profile.js)     Profil radnika: prekovremeni (prenos + ručna izmena), prosek 6 meseci, godišnji, želje
   employees-model.js       Radnici: stalni ID (P1…), važenje po mesecima, istorija procenta/uloge, čuvanje 2 godine
   plans.js                 Planovi po mesecima (data.plans["2026-12"])
   state.js                 Podaci aplikacije (zaposleni, želje, pravila, plan)
@@ -80,3 +81,4 @@ tools/build.py             Pravi dist/dienstplaner.html
 - **v16.1** – svaki radnik ima stalni ID; ime je samo natpis (ispravka važi svuda). Novi radnik važi od izabranog meseca; brisanje od izabranog meseca (raniji meseci ostaju); procenat/uloga/godišnji važe od izabranog meseca. Čuvaju se tekuća i prethodna godina. GitHub format cloud-2 (stari se automatski prebacuje).
 - **v16.2** – algoritam: Saalanästhesist ukinut (kartica, red u planu i Excelu, stari podaci obrisani). Mo–Fr 2 osobe u Früh (bar 1 Facharzt), vikend/praznik 1 dnevna. Brojač FD crven ako fali osoba. Ručno: Früh popunjava slobodno mesto.
 - **v16.3** – noćna smena (radni dan) računa se 8 h umesto 10 h.
+- **v16.4** – profil radnika (Team → klik na ime): prekovremeni sati se prenose iz prethodnog meseca i mogu ručno da se promene za svaki mesec; prosek smena 6 meseci; godišnji (pravo + resturlaub − uzeto); želje za sledeći mesec sa ✓/✗. U listi tima vidi se stanje sati.

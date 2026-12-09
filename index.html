@@ -149,6 +149,17 @@
         </div>
     </div>
 
+    <div class="modal-overlay" id="profileModal">
+        <div class="modal profile-modal">
+            <div class="modal-title" id="profileTitle">Profil</div>
+            <div id="profileBody"></div>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" onclick="closeModal('profileModal'); openEmployeeEdit(profileEmployeeId)">✏️ Bearbeiten</button>
+                <button class="btn btn-primary" style="width:auto" onclick="closeModal('profileModal')">Schließen</button>
+            </div>
+        </div>
+    </div>
+
     <div class="modal-overlay" id="employeeModal">
         <div class="modal">
             <div class="modal-title">✏️ Mitarbeiter bearbeiten</div>
@@ -204,6 +215,7 @@
     <script src="js/core/dates.js"></script>
     <script src="js/ui/ui.js"></script>
     <script src="js/features/employees.js"></script>
+    <script src="js/features/profile.js"></script>
     <script src="js/features/wishes.js"></script>
     <script src="js/features/rules.js"></script>
     <script src="js/algorithm/generate.js"></script>
