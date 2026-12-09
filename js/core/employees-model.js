@@ -153,6 +153,12 @@ function pruneOldData(today = new Date()) {
     for (const dk of Object.keys(data.wishes || {})) {
         if (parseInt(dk) < cutoffYear) { delete data.wishes[dk]; changed = true; }
     }
+    for (const dk of Object.keys(data.spWishes || {})) {
+        if (parseInt(dk) < cutoffYear) { delete data.spWishes[dk]; changed = true; }
+    }
+    for (const mk of Object.keys(data.spImports || {})) {
+        if (mk < cutoff) { delete data.spImports[mk]; changed = true; }
+    }
     // Gelöschte Mitarbeiter, die nirgends mehr vorkommen, endgültig entfernen
     const used = collectPersonKeys();
     const before = data.employees.length;

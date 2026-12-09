@@ -53,7 +53,7 @@ js/algorithm/              Algoritam
 
 js/plan/                   Prikaz plana, ručna izmena (bez ograničenja), statistika
 js/export/excel.js         Excel export
-js/import/sp-expert.js     Import iz SP-Expert PDF-a (za sada samo U → Urlaub)
+js/import/sp-expert.js     Import iz SP-Expert PDF-a: noviji izvoz zamenjuje stari, izveštaj promena (za sada U → Urlaub)
 js/main.js                 Start
 
 tools/build.py             Pravi dist/dienstplaner.html
@@ -108,3 +108,4 @@ GitHub se u testovima simulira – ništa se ne šalje na internet.
 - **v16.14** – želje za period, zaključavanje meseca, Rückgängig (30 koraka), štampa/PDF.
 - **v16.15** – testovi u repou (`tests/`), čišćenje koda, README.
 - **v16.16** – import iz SP-Expert PDF-a (Wünsche → „Import aus SP-Expert“): imena kao u SP-Expertu, pregled pre preuzimanja, za sada samo U → Urlaub. PDF se čita samo u browseru.
+- **v16.17** – SP-import: datum izvoza iz PDF-a; noviji izvoz je aktuelan (dodaje, menja i uklanja godišnje koji su nestali), stariji izvoz samo uz upozorenje; izveštaj „neu / geändert / entfällt“ ostaje vidljiv; titule (Dr. med.) se ignorišu; odsečena imena se prepoznaju po početku; upozorenje za zaključan mesec i za godišnji na dan sa smenom u planu. Test sa izmišljenim imenima (`tests/sp_import_test.py`).

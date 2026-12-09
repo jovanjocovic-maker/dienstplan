@@ -7,6 +7,7 @@ function renderWishes() {
     if (cv && monthEmployees().some(e => e.id === cv)) sel.value = cv;
     renderWishCalendar();
     renderWishList();
+    if (typeof spRenderPreview === 'function' && !spImportPreview) spRenderPreview();
 }
 
 function renderWishCalendar() {

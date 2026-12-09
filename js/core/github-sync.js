@@ -100,6 +100,8 @@ function ghFindPlainNames(p, idPattern = /^P\d+$/) {
     checkPlan(p.currentPlan);
     for (const n of Object.keys(p.currentStats || {})) if (!ok(n)) bad.push('stats');
     for (const o of Object.values(p.rthHours || {})) for (const n of Object.keys(o || {})) if (!ok(n)) bad.push('rth');
+    for (const o of Object.values(p.spWishes || {})) for (const n of Object.keys(o || {})) if (!ok(n)) bad.push('sp');
+    for (const c of (p.spLastReport?.changes || []).concat(p.spLastReport?.conflicts || [])) if (!ok(c.id)) bad.push('spReport');
     for (const e of Object.values(p.plans || {})) {
         checkPlan(e.plan);
         for (const n of Object.keys(e.stats || {})) if (!ok(n)) bad.push('stats');
