@@ -7,15 +7,15 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="theme-color" content="#1e3a5f">
     <title>Jovans Dienstplaner</title>
-    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
-    <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
+    <!-- Keine Internet-Abhängigkeiten: Excel-Bibliothek lokal (SheetJS 0.18.5, Apache-2.0), Systemschriften -->
+    <script src="vendor/xlsx.full.min.js"></script>
     <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
     <header class="header">
         <div class="header-top">
             <h1>📋 Dienstplaner</h1>
-            <div class="datafile-bar"><span id="ghBar"></span><span id="dataFileBar"></span></div>
+            <div class="status-bar"><span id="ghBar"></span></div>
         </div>
         <div class="header-controls">
             <div class="month-nav">
@@ -52,11 +52,6 @@
             <div class="card">
                 <div class="card-title">☁️ GitHub-Speicher (verschlüsselt)</div>
                 <div id="ghCard"></div>
-            </div>
-
-            <div class="card">
-                <div class="card-title">💾 Datendatei (automatisch speichern)</div>
-                <div id="dataFileCard"></div>
             </div>
 
             <div class="card">
@@ -217,7 +212,6 @@
     <script src="js/core/plans.js"></script>
     <script src="js/core/employees-model.js"></script>
     <script src="js/core/storage.js"></script>
-    <script src="js/core/datafile.js"></script>
     <script src="js/core/crypto.js"></script>
     <script src="js/core/github-sync.js"></script>
     <script src="js/core/holidays.js"></script>

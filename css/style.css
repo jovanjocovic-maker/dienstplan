@@ -25,7 +25,7 @@
     --shadow: 0 4px 20px rgba(30, 58, 95, 0.1);
 }
 * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-body { font-family: 'DM Sans', -apple-system, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
 
 .header { background: linear-gradient(135deg, var(--primary), var(--primary-light)); padding: 16px; color: white; position: sticky; top: 0; z-index: 100; box-shadow: var(--shadow); }
 .header-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
@@ -34,7 +34,7 @@ body { font-family: 'DM Sans', -apple-system, sans-serif; background: var(--bg);
 .month-nav { display: flex; align-items: center; gap: 4px; background: rgba(255,255,255,0.15); border-radius: 10px; padding: 4px; }
 .month-nav button { width: 36px; height: 36px; border: none; background: transparent; color: white; font-size: 18px; border-radius: 8px; cursor: pointer; }
 .month-nav button:hover { background: rgba(255,255,255,0.2); }
-.month-label { font-family: 'JetBrains Mono', monospace; font-size: 15px; padding: 0 12px; min-width: 110px; text-align: center; }
+.month-label { font-family: ui-monospace, 'Cascadia Mono', Consolas, 'SF Mono', Menlo, monospace; font-size: 15px; padding: 0 12px; min-width: 110px; text-align: center; }
 
 .action-btn { height: 36px; padding: 0 14px; border: none; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; }
 .btn-generate { background: var(--accent); color: white; }
@@ -141,9 +141,9 @@ main { padding: 16px; max-width: 1200px; margin: 0 auto; }
 .toast.success { background: var(--success); }
 .toast.error { background: var(--danger); }
 
-.datafile-bar { font-size: 12px; }
-.datafile-bar .df-ok { background: rgba(255,255,255,0.15); padding: 6px 10px; border-radius: 8px; white-space: nowrap; }
-.datafile-bar .df-warn { background: var(--warning); color: var(--text); border: none; padding: 6px 10px; border-radius: 8px; font-weight: 600; font-size: 12px; cursor: pointer; }
+.status-bar { font-size: 12px; }
+.status-bar .df-ok { background: rgba(255,255,255,0.15); padding: 6px 10px; border-radius: 8px; white-space: nowrap; }
+.status-bar .df-warn { background: var(--warning); color: var(--text); border: none; padding: 6px 10px; border-radius: 8px; font-weight: 600; font-size: 12px; cursor: pointer; }
 
 .info-box { background: #e0f2fe; border-left: 4px solid #0284c7; padding: 12px; border-radius: 0 8px 8px 0; margin-bottom: 16px; font-size: 13px; }
 

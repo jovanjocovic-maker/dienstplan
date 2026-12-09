@@ -418,5 +418,4 @@ function renderGitHubStatus() {
     }
     bar.innerHTML = barHtml;
     card.innerHTML = cardHtml;
-    if (typeof renderDataFileStatus === 'function') renderDataFileStatus();
 }

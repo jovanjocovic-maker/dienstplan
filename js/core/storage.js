@@ -9,11 +9,10 @@ function saveData() {
     if (typeof storeCurrentPlan === 'function') storeCurrentPlan();
     data.savedAt = Date.now();
     saveLocalOnly();
-    if (typeof scheduleDataFileWrite === 'function') scheduleDataFileWrite();
     if (typeof scheduleGitHubSync === 'function') scheduleGitHubSync();
 }
 
-// Nur in den Browser schreiben (ohne Datendatei)
+// Nur in den Browser schreiben (ohne GitHub)
 function saveLocalOnly() {
     try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(data));

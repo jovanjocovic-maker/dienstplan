@@ -26,7 +26,7 @@ html = re.sub(r'<link rel="stylesheet" href="(css/[^"]+)">', inline_css, html)
 # <script src="js/..."></script>  ->  <script>...</script>
 def inline_js(m):
     return "<script>\n" + read(m.group(1)) + "</script>"
-html = re.sub(r'<script src="(js/[^"]+)"></script>', inline_js, html)
+html = re.sub(r'<script src="((?:js|vendor)/[^"]+)"></script>', inline_js, html)
 
 os.makedirs(os.path.join(ROOT, "dist"), exist_ok=True)
 out = os.path.join(ROOT, "dist", "dienstplaner.html")

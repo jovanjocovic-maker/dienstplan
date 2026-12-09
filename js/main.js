@@ -16,7 +16,6 @@ function init() {
     if (migrated || pruned) saveLocalOnly();
     updateMonthLabel();
     renderAll();
-    initDataFile();
     initGitHub();
 }
 
