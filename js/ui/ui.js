@@ -28,6 +28,6 @@ function showPage(pageId, btn) {
     document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
     document.getElementById('page-' + pageId).classList.add('active');
     if (btn) btn.classList.add('active');
-    if (pageId === 'wishes') { loadSaalDays(); renderWishes(); }
+    if (pageId === 'wishes') renderWishes();
     if (pageId === 'rules') renderRules();
 }

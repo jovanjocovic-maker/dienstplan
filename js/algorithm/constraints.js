@@ -11,7 +11,7 @@ function canWork(emp, d, shift, plan, mustAZV, canSpaetOrAZV, holidays) {
     const wish = data.wishes[dk]?.[emp] || '';
     
     if (wish === 'Urlaub' || wish === 'FREI') return false;
-    if (wish.includes('KEIN_Frueh') && (shift === 'Frueh' || shift === 'WE_Tag')) return false;
+    if (wish.includes('KEIN_Frueh') && (shift === 'Frueh' || shift === 'Frueh2' || shift === 'WE_Tag')) return false;
     if (wish.includes('KEIN_Spaet') && shift === 'Spaet') return false;
     if (wish.includes('KEIN_Nacht') && (shift === 'Nacht' || shift === 'WE_Nacht')) return false;
     if (wish.includes('KEIN_WE') && (shift === 'WE_Tag' || shift === 'WE_Nacht')) return false;
@@ -27,7 +27,7 @@ function canWork(emp, d, shift, plan, mustAZV, canSpaetOrAZV, holidays) {
     if (mustAZV[emp]?.has(d) && shift !== 'Nacht' && shift !== 'WE_Nacht') return false;
     if (canSpaetOrAZV[emp]?.has(d) && shift !== 'Spaet') return false;
     if (hasAnyAssignment(plan, emp, d)) return false;
-    if (d > 1 && plan[`${d-1}_Spaet`] === emp && (shift === 'Frueh' || shift === 'WE_Tag')) return false;
+    if (d > 1 && plan[`${d-1}_Spaet`] === emp && (shift === 'Frueh' || shift === 'Frueh2' || shift === 'WE_Tag')) return false;
     
     return true;
 }

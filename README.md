@@ -38,7 +38,6 @@ js/ui/ui.js                Toast poruke, prozori, promena meseca i kartica
 
 js/features/               Kartice aplikacije
   employees.js             Team: dodavanje/brisanje zaposlenih
-  saal.js                  Saalanästhesist noćne smene
   wishes.js                Wünsche: želje (Urlaub, FREI, KEIN_…)
   rules.js                 Regeln: trajna pravila po danu u nedelji
 
@@ -79,3 +78,4 @@ tools/build.py             Pravi dist/dienstplaner.html
 - **v15.9** – ispravka: imena obrisanih radnika (u željama, planu, statistici) sada se takođe šifruju (X1, X2…). Sigurnosna provera prekida slanje ako bilo gde ostane čitljivo ime.
 - **v16.0** – svaki mesec čuva svoj plan; promena meseca više ne briše plan. Pre ponovnog generisanja postojećeg plana pita za potvrdu. Promena imena važi za sve mesece. Šifrovanje obuhvata sve mesece.
 - **v16.1** – svaki radnik ima stalni ID; ime je samo natpis (ispravka važi svuda). Novi radnik važi od izabranog meseca; brisanje od izabranog meseca (raniji meseci ostaju); procenat/uloga/godišnji važe od izabranog meseca. Čuvaju se tekuća i prethodna godina. GitHub format cloud-2 (stari se automatski prebacuje).
+- **v16.2** – algoritam: Saalanästhesist ukinut (kartica, red u planu i Excelu, stari podaci obrisani). Mo–Fr 2 osobe u Früh (bar 1 Facharzt), vikend/praznik 1 dnevna. Brojač FD crven ako fali osoba. Ručno: Früh popunjava slobodno mesto.

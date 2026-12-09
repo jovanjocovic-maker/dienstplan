@@ -11,7 +11,6 @@ let data = {
         { name: 'Assistenzarzt 2', percent: 80, vacation: 30, role: 'AA' }
     ],
     wishes: {},
-    saalNights: {},
     permanentRules: [],
     currentYear: new Date().getFullYear(),
     currentMonth: new Date().getMonth() + 1,
@@ -21,6 +20,5 @@ let data = {
 
 let deleteCallback = null;
 let selectedWishDays = new Set();
-let selectedSaalDays = new Set();
 let selectedRuleWeekdays = new Set();
 let selectedRuleShifts = new Set();

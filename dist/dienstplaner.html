@@ -242,13 +242,6 @@ main { padding: 16px; max-width: 1200px; margin: 0 auto; }
 
         <div id="page-wishes" class="page">
             <div class="card">
-                <div class="card-title">🏥 Saalanästhesist Nachtdienste</div>
-                <div class="info-box">Tippe auf die Tage, an denen der Saalanästhesist Nachtdienst hat</div>
-                <div id="saalCalendar" class="calendar-grid"></div>
-                <button class="btn btn-primary" style="margin-top:12px" onclick="saveSaalNights()">💾 Saal-Nächte speichern</button>
-            </div>
-            
-            <div class="card">
                 <div class="card-title">📝 Wunsch eintragen</div>
                 <div class="form-row">
                     <div class="form-group"><label class="form-label">Mitarbeiter</label><select class="form-select" id="wishEmp"></select></div>
@@ -358,11 +351,17 @@ main { padding: 16px; max-width: 1200px; margin: 0 auto; }
 // ========== KONFIGURATION ==========
 const SHIFT_TYPES = {
     'Frueh': { hours: 8, type: 'F', label: 'F', requiresFa: true },
+    'Frueh2': { hours: 8, type: 'F', label: 'F' },              // 2. Person im Frühdienst (Mo–Fr)
     'Spaet': { hours: 8, type: 'S', label: 'S' },
     'Nacht': { hours: 10, type: 'N', label: 'N' },
     'WE_Tag': { hours: 12, type: 'F', label: 'WT', isWeekend: true },
     'WE_Nacht': { hours: 12, type: 'N', label: 'WN', isWeekend: true }
 };
+
+// Besetzung pro Tag: Mo–Fr 2× Früh (mind. 1 Facharzt), 1× Spät, 1× Nacht; WE/Feiertag je 1× Tag und Nacht
+const REQUIRED_WEEKDAY = ['Frueh', 'Frueh2', 'Spaet', 'Nacht'];
+const REQUIRED_WEEKEND = ['WE_Tag', 'WE_Nacht'];
+const EARLY_SHIFTS = ['Frueh', 'Frueh2'];
 
 const MONTHS = ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
 const DAYS = ['Mo','Di','Mi','Do','Fr','Sa','So'];
@@ -397,7 +396,6 @@ let data = {
         { name: 'Assistenzarzt 2', percent: 80, vacation: 30, role: 'AA' }
     ],
     wishes: {},
-    saalNights: {},
     permanentRules: [],
     currentYear: new Date().getFullYear(),
     currentMonth: new Date().getMonth() + 1,
@@ -407,7 +405,6 @@ let data = {
 
 let deleteCallback = null;
 let selectedWishDays = new Set();
-let selectedSaalDays = new Set();
 let selectedRuleWeekdays = new Set();
 let selectedRuleShifts = new Set();
 </script>
@@ -448,6 +445,20 @@ function normalizeLoadedPlans() {
     migratePlans();
     loadCurrentPlan();
     migrateEmployees();
+    removeSaalData();
+}
+
+// Kategorie „Saalanästhesist“ gibt es nicht mehr (v16.2): alte Einträge entfernen
+function removeSaalData() {
+    let changed = false;
+    if ('saalNights' in data) { delete data.saalNights; changed = true; }
+    const clean = plan => {
+        if (!plan) return;
+        for (const k of Object.keys(plan)) if (plan[k] === 'SAAL') { delete plan[k]; changed = true; }
+    };
+    clean(data.currentPlan);
+    for (const e of Object.values(data.plans || {})) clean(e.plan);
+    return changed;
 }
 
 function hasPlanForCurrentMonth() {
@@ -609,9 +620,6 @@ function pruneOldData(today = new Date()) {
     }
     for (const dk of Object.keys(data.wishes || {})) {
         if (parseInt(dk) < cutoffYear) { delete data.wishes[dk]; changed = true; }
-    }
-    for (const dk of Object.keys(data.saalNights || {})) {
-        if (parseInt(dk) < cutoffYear) { delete data.saalNights[dk]; changed = true; }
     }
     // Gelöschte Mitarbeiter, die nirgends mehr vorkommen, endgültig entfernen
     const used = collectPersonKeys();
@@ -1443,7 +1451,7 @@ function showPage(pageId, btn) {
     document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
     document.getElementById('page-' + pageId).classList.add('active');
     if (btn) btn.classList.add('active');
-    if (pageId === 'wishes') { loadSaalDays(); renderWishes(); }
+    if (pageId === 'wishes') renderWishes();
     if (pageId === 'rules') renderRules();
 }
 </script>
@@ -1591,61 +1599,6 @@ function renderEmployees() {
             const since = full.startMonth > FIRST_MONTH ? ` · seit ${monthLabelLong(full.startMonth)}` : '';
             return `<div class="emp-item"><div class="emp-avatar ${e.role.toLowerCase()}">${esc(e.name[0] || '?')}</div><div class="emp-info" onclick="openEmployeeEdit('${e.id}')" style="cursor:pointer"><div class="emp-name">${esc(e.name)}</div><div class="emp-details">${e.role} · ${e.percent}% · ${e.vacation} Tage Urlaub${since}</div></div><button class="btn-icon" title="Bearbeiten" onclick="openEmployeeEdit('${e.id}')">✏️</button><button class="btn-icon danger" title="Entfernen" onclick="deleteEmployee('${e.id}')">✕</button></div>`;
         }).join('');
-}
-</script>
-    <script>
-// Nachtdienste des Saalanästhesisten
-// ========== SAAL NIGHTS ==========
-function loadSaalDays() {
-    selectedSaalDays.clear();
-    const days = getDaysInMonth(data.currentYear, data.currentMonth);
-    for (let d = 1; d <= days; d++) {
-        const dk = `${data.currentYear}-${data.currentMonth}-${d}`;
-        if (data.saalNights[dk]) selectedSaalDays.add(d);
-    }
-    renderSaalCalendar();
-}
-
-function renderSaalCalendar() {
-    const days = getDaysInMonth(data.currentYear, data.currentMonth);
-    const first = new Date(data.currentYear, data.currentMonth - 1, 1).getDay();
-    const offset = first === 0 ? 6 : first - 1;
-    const holidays = getHolidays(data.currentYear);
-    
-    let html = DAYS.map(d => `<div class="calendar-header">${d}</div>`).join('');
-    for (let i = 0; i < offset; i++) html += '<div></div>';
-    
-    for (let d = 1; d <= days; d++) {
-        const dt = new Date(data.currentYear, data.currentMonth - 1, d);
-        const iso = `${data.currentYear}-${String(data.currentMonth).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
-        const isWE = dt.getDay() === 0 || dt.getDay() === 6;
-        const isHol = holidays.has(iso);
-        const sel = selectedSaalDays.has(d);
-        
-        let cls = 'calendar-day';
-        if (isWE) cls += ' weekend';
-        if (isHol) cls += ' holiday';
-        if (sel) cls += ' selected-saal';
-        
-        html += `<div class="${cls}" onclick="toggleSaalDay(${d})"><span class="day-number">${d}</span>${sel ? '<span class="wish-indicator">SAAL</span>' : ''}</div>`;
-    }
-    document.getElementById('saalCalendar').innerHTML = html;
-}
-
-function toggleSaalDay(d) {
-    selectedSaalDays.has(d) ? selectedSaalDays.delete(d) : selectedSaalDays.add(d);
-    renderSaalCalendar();
-}
-
-function saveSaalNights() {
-    const days = getDaysInMonth(data.currentYear, data.currentMonth);
-    for (let d = 1; d <= days; d++) {
-        const dk = `${data.currentYear}-${data.currentMonth}-${d}`;
-        if (selectedSaalDays.has(d)) data.saalNights[dk] = true;
-        else delete data.saalNights[dk];
-    }
-    saveData();
-    showToast('Saal-Nächte gespeichert!', 'success');
 }
 </script>
     <script>
@@ -1802,15 +1755,6 @@ function simulate() {
         canSpaetOrAZV[e.id] = new Set();
     }
     
-    // ========== PHASE 0: SAAL-NÄCHTE ==========
-    for (let d = 1; d <= days; d++) {
-        const dk = `${data.currentYear}-${data.currentMonth}-${d}`;
-        if (data.saalNights[dk]) {
-            const shift = isWEorHoliday(d, holidays) ? 'WE_Nacht' : 'Nacht';
-            plan[`${d}_${shift}`] = 'SAAL';
-        }
-    }
-    
     // ========== PHASE 1: URLAUB & FREI WÜNSCHE ==========
     for (let d = 1; d <= days; d++) {
         const dk = `${data.currentYear}-${data.currentMonth}-${d}`;
@@ -1860,8 +1804,11 @@ function simulate() {
             if (!wish || wish === 'Urlaub' || wish === 'FREI' || wish.startsWith('KEIN')) continue;
             if (hasAnyAssignment(plan, e.id, d)) continue;
             
-            if (wish === 'Frueh' && !isWE && !plan[`${d}_Frueh`]) {
-                if (canWork(e.id, d, 'Frueh', plan, mustAZV, canSpaetOrAZV, holidays)) assignShift(plan, stats, e.id, d, 'Frueh', holidays);
+            if (wish === 'Frueh' && !isWE) {
+                // Facharzt bevorzugt auf Platz 1, sonst Platz 2
+                const order = e.role === 'FA' ? ['Frueh', 'Frueh2'] : ['Frueh2', 'Frueh'];
+                const slot = order.find(sl => !plan[`${d}_${sl}`]);
+                if (slot && canWork(e.id, d, slot, plan, mustAZV, canSpaetOrAZV, holidays)) assignShift(plan, stats, e.id, d, slot, holidays);
             } else if (wish === 'Spaet' && !isWE && !plan[`${d}_Spaet`]) {
                 if (canWork(e.id, d, 'Spaet', plan, mustAZV, canSpaetOrAZV, holidays)) assignShift(plan, stats, e.id, d, 'Spaet', holidays);
             } else if (wish === 'Nacht') {
@@ -1926,13 +1873,15 @@ function simulate() {
     // ========== PHASE 6: TAGSCHICHTEN ==========
     for (let d = 1; d <= days; d++) {
         const isWE = isWEorHoliday(d, holidays);
-        const shifts = isWE ? ['WE_Tag'] : ['Frueh', 'Spaet'];
+        const shifts = isWE ? ['WE_Tag'] : ['Frueh', 'Frueh2', 'Spaet'];
         
         for (const shift of shifts) {
             if (plan[`${d}_${shift}`]) continue;
             let cands = active.filter(e => canWork(e.id, d, shift, plan, mustAZV, canSpaetOrAZV, holidays));
             
-            if (shift === 'Frueh') {
+            // Mindestens ein Facharzt im Frühdienst
+            const fruehHasFA = EARLY_SHIFTS.some(sl => active.find(x => x.id === plan[`${d}_${sl}`])?.role === 'FA');
+            if ((shift === 'Frueh' || shift === 'Frueh2') && !fruehHasFA) {
                 const fas = cands.filter(e => e.role === 'FA');
                 if (fas.length > 0) cands = fas;
             }
@@ -1984,11 +1933,11 @@ function simulate() {
     let score = 0;
     for (let d = 1; d <= days; d++) {
         const isWE = isWEorHoliday(d, holidays);
-        const required = isWE ? ['WE_Tag', 'WE_Nacht'] : ['Frueh', 'Spaet', 'Nacht'];
+        const required = isWE ? REQUIRED_WEEKEND : REQUIRED_WEEKDAY;
         for (const s of required) { if (!plan[`${d}_${s}`]) score += 1000000; }
-        if (!isWE && plan[`${d}_Frueh`]) {
-            const emp = active.find(x => x.id === plan[`${d}_Frueh`]);
-            if (!emp || emp.role !== 'FA') score += 100000;
+        if (!isWE) {
+            const hasFA = EARLY_SHIFTS.some(sl => active.find(x => x.id === plan[`${d}_${sl}`])?.role === 'FA');
+            if (!hasFA) score += 100000;
         }
     }
     
@@ -2005,7 +1954,7 @@ function simulate() {
         let shiftChanges = 0;
         for (let d = 1; d <= days; d++) {
             let currentType = null;
-            if (plan[`${d}_Frueh`] === e.id || plan[`${d}_WE_Tag`] === e.id) currentType = 'F';
+            if (plan[`${d}_Frueh`] === e.id || plan[`${d}_Frueh2`] === e.id || plan[`${d}_WE_Tag`] === e.id) currentType = 'F';
             else if (plan[`${d}_Spaet`] === e.id) currentType = 'S';
             else if (plan[`${d}_Nacht`] === e.id || plan[`${d}_WE_Nacht`] === e.id) currentType = 'N';
             
@@ -2032,7 +1981,7 @@ function canWork(emp, d, shift, plan, mustAZV, canSpaetOrAZV, holidays) {
     const wish = data.wishes[dk]?.[emp] || '';
     
     if (wish === 'Urlaub' || wish === 'FREI') return false;
-    if (wish.includes('KEIN_Frueh') && (shift === 'Frueh' || shift === 'WE_Tag')) return false;
+    if (wish.includes('KEIN_Frueh') && (shift === 'Frueh' || shift === 'Frueh2' || shift === 'WE_Tag')) return false;
     if (wish.includes('KEIN_Spaet') && shift === 'Spaet') return false;
     if (wish.includes('KEIN_Nacht') && (shift === 'Nacht' || shift === 'WE_Nacht')) return false;
     if (wish.includes('KEIN_WE') && (shift === 'WE_Tag' || shift === 'WE_Nacht')) return false;
@@ -2048,7 +1997,7 @@ function canWork(emp, d, shift, plan, mustAZV, canSpaetOrAZV, holidays) {
     if (mustAZV[emp]?.has(d) && shift !== 'Nacht' && shift !== 'WE_Nacht') return false;
     if (canSpaetOrAZV[emp]?.has(d) && shift !== 'Spaet') return false;
     if (hasAnyAssignment(plan, emp, d)) return false;
-    if (d > 1 && plan[`${d-1}_Spaet`] === emp && (shift === 'Frueh' || shift === 'WE_Tag')) return false;
+    if (d > 1 && plan[`${d-1}_Spaet`] === emp && (shift === 'Frueh' || shift === 'Frueh2' || shift === 'WE_Tag')) return false;
     
     return true;
 }
@@ -2093,7 +2042,8 @@ function renderPlan() {
     }
     
     const plan = data.currentPlan;
-    const stats = data.currentStats;
+    if (!data.currentStats) recalcStats(); // z. B. ältere Daten ohne Statistik
+    const stats = data.currentStats || {};
     const days = getDaysInMonth(data.currentYear, data.currentMonth);
     const holidays = getHolidays(data.currentYear);
     const active = monthEmployees().filter(e => e.percent > 0);
@@ -2101,12 +2051,11 @@ function renderPlan() {
     let total = 0, filled = 0, faOk = 0, faTotal = 0;
     for (let d = 1; d <= days; d++) {
         const isWE = isWEorHoliday(d, holidays);
-        const required = isWE ? ['WE_Tag', 'WE_Nacht'] : ['Frueh', 'Spaet', 'Nacht'];
+        const required = isWE ? REQUIRED_WEEKEND : REQUIRED_WEEKDAY;
         for (const s of required) { total++; if (plan[`${d}_${s}`]) filled++; }
         if (!isWE) {
             faTotal++;
-            const emp = active.find(e => e.id === plan[`${d}_Frueh`]);
-            if (emp && emp.role === 'FA') faOk++;
+            if (EARLY_SHIFTS.some(sl => active.find(e => e.id === plan[`${d}_${sl}`])?.role === 'FA')) faOk++;
         }
     }
     
@@ -2142,7 +2091,7 @@ function renderPlan() {
                     if (plan[`${d}_WE_Tag`] === emp.id) { code = 'F'; cellClass = 'weekend'; title = 'WE Tagdienst'; }
                     else if (plan[`${d}_WE_Nacht`] === emp.id) { code = 'N'; cellClass = 'night'; title = 'WE Nachtdienst'; }
                 } else {
-                    if (plan[`${d}_Frueh`] === emp.id) { code = 'F'; cellClass = 'early'; title = 'Frühdienst'; }
+                    if (plan[`${d}_Frueh`] === emp.id || plan[`${d}_Frueh2`] === emp.id) { code = 'F'; cellClass = 'early'; title = 'Frühdienst'; }
                     else if (plan[`${d}_Spaet`] === emp.id) { code = 'S'; cellClass = 'late'; title = 'Spätdienst'; }
                     else if (plan[`${d}_Nacht`] === emp.id) { code = 'N'; cellClass = 'night'; title = 'Nachtdienst'; }
                 }
@@ -2152,28 +2101,21 @@ function renderPlan() {
         html += '</tr>';
     }
     
-    // Zeile Saalanästhesist
-    html += '<tr><td>Saalanästhesist</td>';
-    for (let d = 1; d <= days; d++) {
-        const dk = `${data.currentYear}-${data.currentMonth}-${d}`;
-        const isWE = isWEorHoliday(d, holidays);
-        const shift = isWE ? 'WE_Nacht' : 'Nacht';
-        if (data.saalNights[dk] || plan[`${d}_${shift}`] === 'SAAL') html += `<td class="plan-cell saal" title="Saal-Nacht">N</td>`;
-        else html += `<td class="plan-cell free">#</td>`;
-    }
-    html += '</tr><tr><td colspan="' + (days + 1) + '"></td></tr>';
+    html += '<tr><td colspan="' + (days + 1) + '"></td></tr>';
     
     const counters = [
-        { code: 'F', label: 'FD', shifts: ['Frueh', 'WE_Tag'] },
-        { code: 'S', label: 'SD', shifts: ['Spaet'] },
-        { code: 'N', label: 'ND', shifts: ['Nacht', 'WE_Nacht'] }
+        { code: 'F', label: 'FD', shifts: ['Frueh', 'Frueh2', 'WE_Tag'], need: we => we ? 1 : 2 },
+        { code: 'S', label: 'SD', shifts: ['Spaet'], need: we => we ? 0 : 1 },
+        { code: 'N', label: 'ND', shifts: ['Nacht', 'WE_Nacht'], need: we => 1 }
     ];
     for (const counter of counters) {
         html += `<tr><td>${counter.label}</td>`;
         for (let d = 1; d <= days; d++) {
             let count = 0;
-            for (const shift of counter.shifts) { const emp = plan[`${d}_${shift}`]; if (emp && emp !== 'SAAL') count++; }
-            html += `<td style="font-weight:bold;color:${count === 0 ? 'var(--danger)' : count >= 1 ? 'var(--success)' : ''}">${count || '-'}</td>`;
+            for (const shift of counter.shifts) { if (plan[`${d}_${shift}`]) count++; }
+            const need = counter.need(isWEorHoliday(d, holidays));
+            const color = need === 0 ? 'var(--text-muted)' : count < need ? 'var(--danger)' : 'var(--success)';
+            html += `<td style="font-weight:bold;color:${color}">${count || '-'}</td>`;
         }
         html += '</tr>';
     }
@@ -2218,7 +2160,7 @@ function openEditByEmp(empId, d) {
         if (plan[`${d}_WE_Tag`] === empId) currentShift = 'WE_Tag';
         else if (plan[`${d}_WE_Nacht`] === empId) currentShift = 'WE_Nacht';
     } else {
-        if (plan[`${d}_Frueh`] === empId) currentShift = 'Frueh';
+        if (plan[`${d}_Frueh`] === empId || plan[`${d}_Frueh2`] === empId) currentShift = 'Frueh';
         else if (plan[`${d}_Spaet`] === empId) currentShift = 'Spaet';
         else if (plan[`${d}_Nacht`] === empId) currentShift = 'Nacht';
     }
@@ -2243,14 +2185,25 @@ function openEditByEmp(empId, d) {
 function assignToEmp(empId, d, shift) {
     if (!data.currentPlan) data.currentPlan = {};
     const isWE = isWEorHoliday(d, getHolidays(data.currentYear));
-    const allShifts = isWE ? ['WE_Tag', 'WE_Nacht'] : ['Frueh', 'Spaet', 'Nacht'];
+    const allShifts = isWE ? ['WE_Tag', 'WE_Nacht'] : ['Frueh', 'Frueh2', 'Spaet', 'Nacht'];
     for (const s of allShifts) if (data.currentPlan[`${d}_${s}`] === empId) delete data.currentPlan[`${d}_${s}`];
     delete data.currentPlan[`${d}_AZV_${empId}`];
-    
-    if (shift === 'AZV') data.currentPlan[`${d}_AZV_${empId}`] = true;
-    else if (shift) data.currentPlan[`${d}_${shift}`] = empId;
-    
-    recalcStats(); saveData(); closeModal('editModal'); renderPlan(); showToast('Geändert!', 'success');
+
+    let msg = 'Geändert!';
+    if (shift === 'Frueh') {
+        // Frühdienst hat 2 Plätze: freien Platz nehmen, sonst Platz 2 ersetzen
+        const slot = !data.currentPlan[`${d}_Frueh`] ? 'Frueh' : !data.currentPlan[`${d}_Frueh2`] ? 'Frueh2' : 'Frueh2';
+        const replaced = data.currentPlan[`${d}_${slot}`];
+        if (replaced) msg = `Geändert – ${nameOf(replaced)} aus dem Frühdienst genommen`;
+        data.currentPlan[`${d}_${slot}`] = empId;
+    } else if (shift === 'AZV') data.currentPlan[`${d}_AZV_${empId}`] = true;
+    else if (shift) {
+        const replaced = data.currentPlan[`${d}_${shift}`];
+        if (replaced && replaced !== empId) msg = `Geändert – ${nameOf(replaced)} ersetzt`;
+        data.currentPlan[`${d}_${shift}`] = empId;
+    }
+
+    recalcStats(); saveData(); closeModal('editModal'); renderPlan(); showToast(msg, 'success');
 }
 </script>
     <script>
@@ -2351,7 +2304,7 @@ function exportExcel() {
                 if (data.currentPlan[`${d}_WE_Tag`] === emp.id) code = 'F';
                 else if (data.currentPlan[`${d}_WE_Nacht`] === emp.id) code = 'N';
             } else {
-                if (data.currentPlan[`${d}_Frueh`] === emp.id) code = 'F';
+                if (data.currentPlan[`${d}_Frueh`] === emp.id || data.currentPlan[`${d}_Frueh2`] === emp.id) code = 'F';
                 else if (data.currentPlan[`${d}_Spaet`] === emp.id) code = 'S';
                 else if (data.currentPlan[`${d}_Nacht`] === emp.id) code = 'N';
             }
@@ -2359,17 +2312,6 @@ function exportExcel() {
         }
         wsData.push(row);
     }
-    
-    // Saalanästhesist
-    const saalRow = ['Saalanästhesist'];
-    for (let d = 1; d <= days; d++) {
-        const dk = `${data.currentYear}-${data.currentMonth}-${d}`;
-        const isWE = isWEorHoliday(d, holidays);
-        const shift = isWE ? 'WE_Nacht' : 'Nacht';
-        if (data.saalNights[dk] || data.currentPlan[`${d}_${shift}`] === 'SAAL') saalRow.push('N');
-        else saalRow.push('');
-    }
-    wsData.push(saalRow);
     
     wsData.push(['']);
     
@@ -2386,6 +2328,7 @@ function exportExcel() {
                     if (counter.code === 'N' && data.currentPlan[`${d}_WE_Nacht`] === emp.id) count++;
                 } else {
                     if (counter.code === 'F' && data.currentPlan[`${d}_Frueh`] === emp.id) count++;
+                    if (counter.code === 'F' && data.currentPlan[`${d}_Frueh2`] === emp.id) count++;
                     if (counter.code === 'S' && data.currentPlan[`${d}_Spaet`] === emp.id) count++;
                     if (counter.code === 'N' && data.currentPlan[`${d}_Nacht`] === emp.id) count++;
                 }
@@ -2427,7 +2370,7 @@ function init() {
     }
     migratePlans();
     loadCurrentPlan();
-    const migrated = migrateEmployees();
+    const migrated = migrateEmployees() | removeSaalData();
     const pruned = pruneOldData();
     if (pruned) loadCurrentPlan();
     if (migrated || pruned) saveLocalOnly();

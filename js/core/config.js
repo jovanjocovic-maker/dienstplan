@@ -2,11 +2,17 @@
 // ========== KONFIGURATION ==========
 const SHIFT_TYPES = {
     'Frueh': { hours: 8, type: 'F', label: 'F', requiresFa: true },
+    'Frueh2': { hours: 8, type: 'F', label: 'F' },              // 2. Person im Frühdienst (Mo–Fr)
     'Spaet': { hours: 8, type: 'S', label: 'S' },
     'Nacht': { hours: 10, type: 'N', label: 'N' },
     'WE_Tag': { hours: 12, type: 'F', label: 'WT', isWeekend: true },
     'WE_Nacht': { hours: 12, type: 'N', label: 'WN', isWeekend: true }
 };
+
+// Besetzung pro Tag: Mo–Fr 2× Früh (mind. 1 Facharzt), 1× Spät, 1× Nacht; WE/Feiertag je 1× Tag und Nacht
+const REQUIRED_WEEKDAY = ['Frueh', 'Frueh2', 'Spaet', 'Nacht'];
+const REQUIRED_WEEKEND = ['WE_Tag', 'WE_Nacht'];
+const EARLY_SHIFTS = ['Frueh', 'Frueh2'];
 
 const MONTHS = ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
 const DAYS = ['Mo','Di','Mi','Do','Fr','Sa','So'];

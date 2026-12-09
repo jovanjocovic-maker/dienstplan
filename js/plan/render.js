@@ -9,7 +9,8 @@ function renderPlan() {
     }
     
     const plan = data.currentPlan;
-    const stats = data.currentStats;
+    if (!data.currentStats) recalcStats(); // z. B. ältere Daten ohne Statistik
+    const stats = data.currentStats || {};
     const days = getDaysInMonth(data.currentYear, data.currentMonth);
     const holidays = getHolidays(data.currentYear);
     const active = monthEmployees().filter(e => e.percent > 0);
@@ -17,12 +18,11 @@ function renderPlan() {
     let total = 0, filled = 0, faOk = 0, faTotal = 0;
     for (let d = 1; d <= days; d++) {
         const isWE = isWEorHoliday(d, holidays);
-        const required = isWE ? ['WE_Tag', 'WE_Nacht'] : ['Frueh', 'Spaet', 'Nacht'];
+        const required = isWE ? REQUIRED_WEEKEND : REQUIRED_WEEKDAY;
         for (const s of required) { total++; if (plan[`${d}_${s}`]) filled++; }
         if (!isWE) {
             faTotal++;
-            const emp = active.find(e => e.id === plan[`${d}_Frueh`]);
-            if (emp && emp.role === 'FA') faOk++;
+            if (EARLY_SHIFTS.some(sl => active.find(e => e.id === plan[`${d}_${sl}`])?.role === 'FA')) faOk++;
         }
     }
     
@@ -58,7 +58,7 @@ function renderPlan() {
                     if (plan[`${d}_WE_Tag`] === emp.id) { code = 'F'; cellClass = 'weekend'; title = 'WE Tagdienst'; }
                     else if (plan[`${d}_WE_Nacht`] === emp.id) { code = 'N'; cellClass = 'night'; title = 'WE Nachtdienst'; }
                 } else {
-                    if (plan[`${d}_Frueh`] === emp.id) { code = 'F'; cellClass = 'early'; title = 'Frühdienst'; }
+                    if (plan[`${d}_Frueh`] === emp.id || plan[`${d}_Frueh2`] === emp.id) { code = 'F'; cellClass = 'early'; title = 'Frühdienst'; }
                     else if (plan[`${d}_Spaet`] === emp.id) { code = 'S'; cellClass = 'late'; title = 'Spätdienst'; }
                     else if (plan[`${d}_Nacht`] === emp.id) { code = 'N'; cellClass = 'night'; title = 'Nachtdienst'; }
                 }
@@ -68,28 +68,21 @@ function renderPlan() {
         html += '</tr>';
     }
     
-    // Zeile Saalanästhesist
-    html += '<tr><td>Saalanästhesist</td>';
-    for (let d = 1; d <= days; d++) {
-        const dk = `${data.currentYear}-${data.currentMonth}-${d}`;
-        const isWE = isWEorHoliday(d, holidays);
-        const shift = isWE ? 'WE_Nacht' : 'Nacht';
-        if (data.saalNights[dk] || plan[`${d}_${shift}`] === 'SAAL') html += `<td class="plan-cell saal" title="Saal-Nacht">N</td>`;
-        else html += `<td class="plan-cell free">#</td>`;
-    }
-    html += '</tr><tr><td colspan="' + (days + 1) + '"></td></tr>';
+    html += '<tr><td colspan="' + (days + 1) + '"></td></tr>';
     
     const counters = [
-        { code: 'F', label: 'FD', shifts: ['Frueh', 'WE_Tag'] },
-        { code: 'S', label: 'SD', shifts: ['Spaet'] },
-        { code: 'N', label: 'ND', shifts: ['Nacht', 'WE_Nacht'] }
+        { code: 'F', label: 'FD', shifts: ['Frueh', 'Frueh2', 'WE_Tag'], need: we => we ? 1 : 2 },
+        { code: 'S', label: 'SD', shifts: ['Spaet'], need: we => we ? 0 : 1 },
+        { code: 'N', label: 'ND', shifts: ['Nacht', 'WE_Nacht'], need: we => 1 }
     ];
     for (const counter of counters) {
         html += `<tr><td>${counter.label}</td>`;
         for (let d = 1; d <= days; d++) {
             let count = 0;
-            for (const shift of counter.shifts) { const emp = plan[`${d}_${shift}`]; if (emp && emp !== 'SAAL') count++; }
-            html += `<td style="font-weight:bold;color:${count === 0 ? 'var(--danger)' : count >= 1 ? 'var(--success)' : ''}">${count || '-'}</td>`;
+            for (const shift of counter.shifts) { if (plan[`${d}_${shift}`]) count++; }
+            const need = counter.need(isWEorHoliday(d, holidays));
+            const color = need === 0 ? 'var(--text-muted)' : count < need ? 'var(--danger)' : 'var(--success)';
+            html += `<td style="font-weight:bold;color:${color}">${count || '-'}</td>`;
         }
         html += '</tr>';
     }

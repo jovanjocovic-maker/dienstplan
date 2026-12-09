@@ -34,6 +34,20 @@ function normalizeLoadedPlans() {
     migratePlans();
     loadCurrentPlan();
     migrateEmployees();
+    removeSaalData();
+}
+
+// Kategorie „Saalanästhesist“ gibt es nicht mehr (v16.2): alte Einträge entfernen
+function removeSaalData() {
+    let changed = false;
+    if ('saalNights' in data) { delete data.saalNights; changed = true; }
+    const clean = plan => {
+        if (!plan) return;
+        for (const k of Object.keys(plan)) if (plan[k] === 'SAAL') { delete plan[k]; changed = true; }
+    };
+    clean(data.currentPlan);
+    for (const e of Object.values(data.plans || {})) clean(e.plan);
+    return changed;
 }
 
 function hasPlanForCurrentMonth() {

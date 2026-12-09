@@ -153,9 +153,6 @@ function pruneOldData(today = new Date()) {
     for (const dk of Object.keys(data.wishes || {})) {
         if (parseInt(dk) < cutoffYear) { delete data.wishes[dk]; changed = true; }
     }
-    for (const dk of Object.keys(data.saalNights || {})) {
-        if (parseInt(dk) < cutoffYear) { delete data.saalNights[dk]; changed = true; }
-    }
     // Gelöschte Mitarbeiter, die nirgends mehr vorkommen, endgültig entfernen
     const used = collectPersonKeys();
     const before = data.employees.length;

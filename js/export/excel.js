@@ -38,7 +38,7 @@ function exportExcel() {
                 if (data.currentPlan[`${d}_WE_Tag`] === emp.id) code = 'F';
                 else if (data.currentPlan[`${d}_WE_Nacht`] === emp.id) code = 'N';
             } else {
-                if (data.currentPlan[`${d}_Frueh`] === emp.id) code = 'F';
+                if (data.currentPlan[`${d}_Frueh`] === emp.id || data.currentPlan[`${d}_Frueh2`] === emp.id) code = 'F';
                 else if (data.currentPlan[`${d}_Spaet`] === emp.id) code = 'S';
                 else if (data.currentPlan[`${d}_Nacht`] === emp.id) code = 'N';
             }
@@ -46,17 +46,6 @@ function exportExcel() {
         }
         wsData.push(row);
     }
-    
-    // Saalanästhesist
-    const saalRow = ['Saalanästhesist'];
-    for (let d = 1; d <= days; d++) {
-        const dk = `${data.currentYear}-${data.currentMonth}-${d}`;
-        const isWE = isWEorHoliday(d, holidays);
-        const shift = isWE ? 'WE_Nacht' : 'Nacht';
-        if (data.saalNights[dk] || data.currentPlan[`${d}_${shift}`] === 'SAAL') saalRow.push('N');
-        else saalRow.push('');
-    }
-    wsData.push(saalRow);
     
     wsData.push(['']);
     
@@ -73,6 +62,7 @@ function exportExcel() {
                     if (counter.code === 'N' && data.currentPlan[`${d}_WE_Nacht`] === emp.id) count++;
                 } else {
                     if (counter.code === 'F' && data.currentPlan[`${d}_Frueh`] === emp.id) count++;
+                    if (counter.code === 'F' && data.currentPlan[`${d}_Frueh2`] === emp.id) count++;
                     if (counter.code === 'S' && data.currentPlan[`${d}_Spaet`] === emp.id) count++;
                     if (counter.code === 'N' && data.currentPlan[`${d}_Nacht`] === emp.id) count++;
                 }

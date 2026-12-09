@@ -10,7 +10,7 @@ function init() {
     }
     migratePlans();
     loadCurrentPlan();
-    const migrated = migrateEmployees();
+    const migrated = migrateEmployees() | removeSaalData();
     const pruned = pruneOldData();
     if (pruned) loadCurrentPlan();
     if (migrated || pruned) saveLocalOnly();

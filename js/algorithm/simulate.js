@@ -27,15 +27,6 @@ function simulate() {
         canSpaetOrAZV[e.id] = new Set();
     }
     
-    // ========== PHASE 0: SAAL-NÄCHTE ==========
-    for (let d = 1; d <= days; d++) {
-        const dk = `${data.currentYear}-${data.currentMonth}-${d}`;
-        if (data.saalNights[dk]) {
-            const shift = isWEorHoliday(d, holidays) ? 'WE_Nacht' : 'Nacht';
-            plan[`${d}_${shift}`] = 'SAAL';
-        }
-    }
-    
     // ========== PHASE 1: URLAUB & FREI WÜNSCHE ==========
     for (let d = 1; d <= days; d++) {
         const dk = `${data.currentYear}-${data.currentMonth}-${d}`;
@@ -85,8 +76,11 @@ function simulate() {
             if (!wish || wish === 'Urlaub' || wish === 'FREI' || wish.startsWith('KEIN')) continue;
             if (hasAnyAssignment(plan, e.id, d)) continue;
             
-            if (wish === 'Frueh' && !isWE && !plan[`${d}_Frueh`]) {
-                if (canWork(e.id, d, 'Frueh', plan, mustAZV, canSpaetOrAZV, holidays)) assignShift(plan, stats, e.id, d, 'Frueh', holidays);
+            if (wish === 'Frueh' && !isWE) {
+                // Facharzt bevorzugt auf Platz 1, sonst Platz 2
+                const order = e.role === 'FA' ? ['Frueh', 'Frueh2'] : ['Frueh2', 'Frueh'];
+                const slot = order.find(sl => !plan[`${d}_${sl}`]);
+                if (slot && canWork(e.id, d, slot, plan, mustAZV, canSpaetOrAZV, holidays)) assignShift(plan, stats, e.id, d, slot, holidays);
             } else if (wish === 'Spaet' && !isWE && !plan[`${d}_Spaet`]) {
                 if (canWork(e.id, d, 'Spaet', plan, mustAZV, canSpaetOrAZV, holidays)) assignShift(plan, stats, e.id, d, 'Spaet', holidays);
             } else if (wish === 'Nacht') {
@@ -151,13 +145,15 @@ function simulate() {
     // ========== PHASE 6: TAGSCHICHTEN ==========
     for (let d = 1; d <= days; d++) {
         const isWE = isWEorHoliday(d, holidays);
-        const shifts = isWE ? ['WE_Tag'] : ['Frueh', 'Spaet'];
+        const shifts = isWE ? ['WE_Tag'] : ['Frueh', 'Frueh2', 'Spaet'];
         
         for (const shift of shifts) {
             if (plan[`${d}_${shift}`]) continue;
             let cands = active.filter(e => canWork(e.id, d, shift, plan, mustAZV, canSpaetOrAZV, holidays));
             
-            if (shift === 'Frueh') {
+            // Mindestens ein Facharzt im Frühdienst
+            const fruehHasFA = EARLY_SHIFTS.some(sl => active.find(x => x.id === plan[`${d}_${sl}`])?.role === 'FA');
+            if ((shift === 'Frueh' || shift === 'Frueh2') && !fruehHasFA) {
                 const fas = cands.filter(e => e.role === 'FA');
                 if (fas.length > 0) cands = fas;
             }
@@ -209,11 +205,11 @@ function simulate() {
     let score = 0;
     for (let d = 1; d <= days; d++) {
         const isWE = isWEorHoliday(d, holidays);
-        const required = isWE ? ['WE_Tag', 'WE_Nacht'] : ['Frueh', 'Spaet', 'Nacht'];
+        const required = isWE ? REQUIRED_WEEKEND : REQUIRED_WEEKDAY;
         for (const s of required) { if (!plan[`${d}_${s}`]) score += 1000000; }
-        if (!isWE && plan[`${d}_Frueh`]) {
-            const emp = active.find(x => x.id === plan[`${d}_Frueh`]);
-            if (!emp || emp.role !== 'FA') score += 100000;
+        if (!isWE) {
+            const hasFA = EARLY_SHIFTS.some(sl => active.find(x => x.id === plan[`${d}_${sl}`])?.role === 'FA');
+            if (!hasFA) score += 100000;
         }
     }
     
@@ -230,7 +226,7 @@ function simulate() {
         let shiftChanges = 0;
         for (let d = 1; d <= days; d++) {
             let currentType = null;
-            if (plan[`${d}_Frueh`] === e.id || plan[`${d}_WE_Tag`] === e.id) currentType = 'F';
+            if (plan[`${d}_Frueh`] === e.id || plan[`${d}_Frueh2`] === e.id || plan[`${d}_WE_Tag`] === e.id) currentType = 'F';
             else if (plan[`${d}_Spaet`] === e.id) currentType = 'S';
             else if (plan[`${d}_Nacht`] === e.id || plan[`${d}_WE_Nacht`] === e.id) currentType = 'N';
             
