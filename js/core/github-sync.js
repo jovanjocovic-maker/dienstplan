@@ -6,7 +6,8 @@
 // - Der GitHub-Token wird im Browser gespeichert (localStorage).
 
 const GH_SETTINGS_KEY = 'dienstplaner_github';
-const GH_FILE_FORMAT = 'dienstplaner-cloud-1';
+const GH_FILE_FORMAT = 'dienstplaner-cloud-2';
+const GH_FILE_FORMAT_V1 = 'dienstplaner-cloud-1';
 const GH_DEFAULTS = { owner: 'jovanjocovic-maker', repo: 'dienstplan-daten', path: 'daten.json' };
 
 let ghSettings = null;   // { owner, repo, path, token }
@@ -72,37 +73,18 @@ async function ghPutFile(fileObj, retry = true) {
     ghSha = json.content.sha;
 }
 
-// ---------- Namen ersetzen (Pseudonymisierung) ----------
-// Alle Namen, die irgendwo in den Daten vorkommen (auch von gelöschten Mitarbeitern)
+// ---------- Namen verschlüsseln ----------
+// Plan, Wünsche und Regeln enthalten nur IDs (P1, P2 …). Die Namen stehen nur in
+// der Mitarbeiterliste – und werden dort vor dem Hochladen verschlüsselt.
 const PLAN_PERSON_KEY = /^(\d+)_(AZV|Urlaub)_(.+)$/;
 const NOT_A_PERSON = new Set(['SAAL']);
 
-function ghCollectNames() {
-    const all = new Set();
-    const add = n => { if (typeof n === 'string' && n && !NOT_A_PERSON.has(n)) all.add(n); };
-    for (const e of data.employees || []) add(e.name);
-    for (const w of Object.values(data.wishes || {})) for (const n of Object.keys(w || {})) add(n);
-    for (const r of data.permanentRules || []) add(r.employee);
-    const addPlan = plan => {
-        for (const [k, v] of Object.entries(plan || {})) {
-            const m = k.match(PLAN_PERSON_KEY);
-            if (m) add(m[3]);
-            if (typeof v === 'string') add(v);
-        }
-    };
-    addPlan(data.currentPlan);
-    for (const n of Object.keys(data.currentStats || {})) add(n);
-    for (const e of Object.values(data.plans || {})) {
-        addPlan(e.plan);
-        for (const n of Object.keys(e.stats || {})) add(n);
-    }
-    return all;
-}
-
-function ghFindPlainNames(p) {
-    const ok = x => /^[MX]\d+$/.test(x) || NOT_A_PERSON.has(x);
+// Sicherheitsprüfung: an jeder Personen-Stelle darf nur eine bekannte ID stehen
+function ghFindPlainNames(p, idPattern = /^P\d+$/) {
+    const known = new Set((p.employees || []).map(e => e.id));
+    const ok = x => NOT_A_PERSON.has(x) || (idPattern.test(x) && (known.size === 0 || known.has(x)));
     const bad = [];
-    for (const e of p.employees || []) if ('name' in e || !ok(e.id)) bad.push('employee');
+    for (const e of p.employees || []) if ('name' in e || !idPattern.test(e.id) || !e.nameEnc) bad.push('employee');
     for (const w of Object.values(p.wishes || {})) for (const n of Object.keys(w || {})) if (!ok(n)) bad.push('wish');
     for (const r of p.permanentRules || []) if (!ok(r.employee)) bad.push('rule');
     const checkPlan = plan => {
@@ -122,53 +104,16 @@ function ghFindPlainNames(p) {
 }
 
 async function ghBuildFile() {
-    // IDs: M1, M2 … = aktuelles Team; X1, X2 … = Namen, die nur noch in alten Daten stehen
-    const ids = new Map();
-    data.employees.forEach((e, i) => ids.set(e.name, 'M' + (i + 1)));
-    const others = [];
-    for (const n of ghCollectNames()) {
-        if (ids.has(n)) continue;
-        const x = 'X' + (others.length + 1);
-        ids.set(n, x);
-        others.push({ id: x, nameEnc: await encryptText(ghKey, n) });
-    }
-    const id = n => ids.get(n) || n;
-
+    migrateEmployees(); // sicherstellen: überall nur IDs
     const employees = [];
     for (const e of data.employees) {
         const { name, ...rest } = e;
-        employees.push({ ...rest, id: id(name), nameEnc: await encryptText(ghKey, name) });
+        employees.push({ ...rest, nameEnc: await encryptText(ghKey, name) });
     }
-    const wishes = {};
-    for (const [dk, w] of Object.entries(data.wishes || {})) {
-        wishes[dk] = {};
-        for (const [n, v] of Object.entries(w)) wishes[dk][id(n)] = v;
+    const payload = { ...data, employees };
+    if (ghFindPlainNames(payload).length) {
+        throw new Error('Sicherheitsprüfung: Name nicht verschlüsselt – Hochladen abgebrochen');
     }
-    const permanentRules = (data.permanentRules || []).map(r => ({ ...r, employee: id(r.employee) }));
-    const mapPlan = plan => {
-        if (!plan) return plan;
-        const out = {};
-        for (const [k, v] of Object.entries(plan)) {
-            const m = k.match(/^(\d+)_(AZV|Urlaub)_(.+)$/);
-            const nk = m ? `${m[1]}_${m[2]}_${id(m[3])}` : k;
-            out[nk] = typeof v === 'string' ? id(v) : v;
-        }
-        return out;
-    };
-    const mapStats = st => {
-        if (!st) return st;
-        const out = {};
-        for (const [n, v] of Object.entries(st)) out[id(n)] = v;
-        return out;
-    };
-    const plans = {};
-    for (const [mk, e] of Object.entries(data.plans || {})) plans[mk] = { plan: mapPlan(e.plan), stats: mapStats(e.stats) };
-    const payload = { ...data, employees, others, wishes, permanentRules, plans, currentPlan: mapPlan(data.currentPlan), currentStats: mapStats(data.currentStats) };
-
-    // Sicherheitsprüfung: an jeder Stelle, an der eine Person steht, darf nur eine ID (M1, X1 …) stehen
-    const bad = ghFindPlainNames(payload);
-    if (bad.length) throw new Error('Sicherheitsprüfung: Name nicht verschlüsselt – Hochladen abgebrochen');
-
     return {
         format: GH_FILE_FORMAT,
         salt: ghSalt,
@@ -180,6 +125,18 @@ async function ghBuildFile() {
 }
 
 async function ghReadFile(file) {
+    if (file.format === GH_FILE_FORMAT_V1) return ghReadFileV1(file);
+    const p = file.data || {};
+    const employees = [];
+    for (const e of p.employees || []) {
+        const { nameEnc, ...rest } = e;
+        employees.push({ ...rest, name: await decryptText(ghKey, nameEnc) });
+    }
+    return { ...p, employees, savedAt: file.savedAt };
+}
+
+// Älteres Format (v15.8–v16.0): Namen durch M1/X1 ersetzt
+async function ghReadFileV1(file) {
     const p = file.data || {};
     const names = new Map();
     const employees = [];
@@ -283,7 +240,7 @@ async function unlockGitHub() {
             closeModal('ghUnlockModal');
             showToast('GitHub-Speicher eingerichtet!', 'success');
         } else {
-            if (file.format !== GH_FILE_FORMAT) throw new Error('Unbekanntes Dateiformat');
+            if (file.format !== GH_FILE_FORMAT && file.format !== GH_FILE_FORMAT_V1) throw new Error('Unbekanntes Dateiformat');
             const key = await deriveKey(pw, file.salt, file.iterations || CRYPTO_ITERATIONS);
             try {
                 if ((await decryptText(key, file.check)) !== CRYPTO_CHECK_TEXT) throw new Error();

@@ -24,6 +24,7 @@ css/style.css              Izgled (boje, raspored)
 
 js/core/                   Osnova – koriste je svi ostali delovi
   config.js                Tipovi smena (sati, oznake), meseci, dani
+  employees-model.js       Radnici: stalni ID (P1…), važenje po mesecima, istorija procenta/uloge, čuvanje 2 godine
   plans.js                 Planovi po mesecima (data.plans["2026-12"])
   state.js                 Podaci aplikacije (zaposleni, želje, pravila, plan)
   storage.js               Čuvanje u browseru + Backup/Restore (JSON)
@@ -77,3 +78,4 @@ tools/build.py             Pravi dist/dienstplaner.html
 - **v15.8** – GitHub-Speicher: podaci u privatnom repou `dienstplan-daten` (`daten.json`). Imena zamenjena sa M1, M2… i šifrovana lozinkom. Lozinka se nigde ne čuva. Token se čuva u browseru. Automatsko snimanje posle svake izmene.
 - **v15.9** – ispravka: imena obrisanih radnika (u željama, planu, statistici) sada se takođe šifruju (X1, X2…). Sigurnosna provera prekida slanje ako bilo gde ostane čitljivo ime.
 - **v16.0** – svaki mesec čuva svoj plan; promena meseca više ne briše plan. Pre ponovnog generisanja postojećeg plana pita za potvrdu. Promena imena važi za sve mesece. Šifrovanje obuhvata sve mesece.
+- **v16.1** – svaki radnik ima stalni ID; ime je samo natpis (ispravka važi svuda). Novi radnik važi od izabranog meseca; brisanje od izabranog meseca (raniji meseci ostaju); procenat/uloga/godišnji važe od izabranog meseca. Čuvaju se tekuća i prethodna godina. GitHub format cloud-2 (stari se automatski prebacuje).

@@ -5,7 +5,7 @@ function exportExcel() {
     
     const days = getDaysInMonth(data.currentYear, data.currentMonth);
     const holidays = getHolidays(data.currentYear);
-    const active = data.employees.filter(e => e.percent > 0);
+    const active = monthEmployees().filter(e => e.percent > 0);
     const stats = data.currentStats || {};
     
     const wsData = [];
@@ -28,19 +28,19 @@ function exportExcel() {
         const row = [`${emp.name} (${emp.percent}%)`];
         for (let d = 1; d <= days; d++) {
             const dk = `${data.currentYear}-${data.currentMonth}-${d}`;
-            const wish = data.wishes[dk]?.[emp.name];
+            const wish = data.wishes[dk]?.[emp.id];
             const isWE = isWEorHoliday(d, holidays);
             let code = '';
             
             if (wish === 'Urlaub') code = 'U';
-            else if (data.currentPlan[`${d}_AZV_${emp.name}`]) code = 'AZV';
+            else if (data.currentPlan[`${d}_AZV_${emp.id}`]) code = 'AZV';
             else if (isWE) {
-                if (data.currentPlan[`${d}_WE_Tag`] === emp.name) code = 'F';
-                else if (data.currentPlan[`${d}_WE_Nacht`] === emp.name) code = 'N';
+                if (data.currentPlan[`${d}_WE_Tag`] === emp.id) code = 'F';
+                else if (data.currentPlan[`${d}_WE_Nacht`] === emp.id) code = 'N';
             } else {
-                if (data.currentPlan[`${d}_Frueh`] === emp.name) code = 'F';
-                else if (data.currentPlan[`${d}_Spaet`] === emp.name) code = 'S';
-                else if (data.currentPlan[`${d}_Nacht`] === emp.name) code = 'N';
+                if (data.currentPlan[`${d}_Frueh`] === emp.id) code = 'F';
+                else if (data.currentPlan[`${d}_Spaet`] === emp.id) code = 'S';
+                else if (data.currentPlan[`${d}_Nacht`] === emp.id) code = 'N';
             }
             row.push(code);
         }
@@ -69,12 +69,12 @@ function exportExcel() {
             const isWE = isWEorHoliday(d, holidays);
             for (const emp of active) {
                 if (isWE) {
-                    if (counter.code === 'F' && data.currentPlan[`${d}_WE_Tag`] === emp.name) count++;
-                    if (counter.code === 'N' && data.currentPlan[`${d}_WE_Nacht`] === emp.name) count++;
+                    if (counter.code === 'F' && data.currentPlan[`${d}_WE_Tag`] === emp.id) count++;
+                    if (counter.code === 'N' && data.currentPlan[`${d}_WE_Nacht`] === emp.id) count++;
                 } else {
-                    if (counter.code === 'F' && data.currentPlan[`${d}_Frueh`] === emp.name) count++;
-                    if (counter.code === 'S' && data.currentPlan[`${d}_Spaet`] === emp.name) count++;
-                    if (counter.code === 'N' && data.currentPlan[`${d}_Nacht`] === emp.name) count++;
+                    if (counter.code === 'F' && data.currentPlan[`${d}_Frueh`] === emp.id) count++;
+                    if (counter.code === 'S' && data.currentPlan[`${d}_Spaet`] === emp.id) count++;
+                    if (counter.code === 'N' && data.currentPlan[`${d}_Nacht`] === emp.id) count++;
                 }
             }
             row.push(count || '');

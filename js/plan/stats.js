@@ -1,21 +1,40 @@
 // Statistik neu berechnen
+
+// Statistik für alle gespeicherten Monate ab mk neu berechnen
+// (z. B. nach Änderung von Prozent/Rolle ab einem Monat)
+function recalcStatsFrom(mk) {
+    storeCurrentPlan();
+    const y0 = data.currentYear, m0 = data.currentMonth;
+    for (const pmk of Object.keys(data.plans || {}).sort()) {
+        if (pmk < mk) continue;
+        const [y, m] = pmk.split('-').map(Number);
+        data.currentYear = y; data.currentMonth = m;
+        loadCurrentPlan();
+        recalcStats();
+        storeCurrentPlan();
+    }
+    data.currentYear = y0; data.currentMonth = m0;
+    loadCurrentPlan();
+}
+
 function recalcStats() {
     if (!data.currentPlan) return;
     const days = getDaysInMonth(data.currentYear, data.currentMonth);
     const holidays = getHolidays(data.currentYear);
     const stats = {};
-    const active = data.employees.filter(e => e.percent > 0);
+    const monthEmps = monthEmployees();
+    const active = monthEmps.filter(e => e.percent > 0);
     
-    for (const e of data.employees) {
+    for (const e of monthEmps) {
         let target = 0;
         if (e.percent > 0) {
             for (let d = 1; d <= days; d++) {
                 const dk = `${data.currentYear}-${data.currentMonth}-${d}`;
-                const wish = data.wishes[dk]?.[e.name];
+                const wish = data.wishes[dk]?.[e.id];
                 if (!isWEorHoliday(d, holidays) && wish !== 'Urlaub' && wish !== 'FREI') target += 8 * (e.percent / 100);
             }
         }
-        stats[e.name] = { target, actual: 0, early: 0, late: 0, night: 0, weekend: 0, azv: 0 };
+        stats[e.id] = { target, actual: 0, early: 0, late: 0, night: 0, weekend: 0, azv: 0 };
     }
     
     for (let d = 1; d <= days; d++) {
@@ -30,7 +49,7 @@ function recalcStats() {
                 if (si.type === 'N') stats[emp].night++;
             }
         }
-        for (const e of active) if (data.currentPlan[`${d}_AZV_${e.name}`]) stats[e.name].azv++;
+        for (const e of active) if (data.currentPlan[`${d}_AZV_${e.id}`]) stats[e.id].azv++;
     }
     data.currentStats = stats;
 }

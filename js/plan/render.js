@@ -12,7 +12,7 @@ function renderPlan() {
     const stats = data.currentStats;
     const days = getDaysInMonth(data.currentYear, data.currentMonth);
     const holidays = getHolidays(data.currentYear);
-    const active = data.employees.filter(e => e.percent > 0);
+    const active = monthEmployees().filter(e => e.percent > 0);
     
     let total = 0, filled = 0, faOk = 0, faTotal = 0;
     for (let d = 1; d <= days; d++) {
@@ -21,7 +21,7 @@ function renderPlan() {
         for (const s of required) { total++; if (plan[`${d}_${s}`]) filled++; }
         if (!isWE) {
             faTotal++;
-            const emp = data.employees.find(e => e.name === plan[`${d}_Frueh`]);
+            const emp = active.find(e => e.id === plan[`${d}_Frueh`]);
             if (emp && emp.role === 'FA') faOk++;
         }
     }
@@ -44,26 +44,26 @@ function renderPlan() {
     html += '</tr></thead><tbody>';
     
     for (const emp of active) {
-        html += `<tr><td>${emp.name} (${emp.percent}%)</td>`;
+        html += `<tr><td>${esc(emp.name)} (${emp.percent}%)</td>`;
         for (let d = 1; d <= days; d++) {
             const dk = `${data.currentYear}-${data.currentMonth}-${d}`;
-            const wish = data.wishes[dk]?.[emp.name];
+            const wish = data.wishes[dk]?.[emp.id];
             const isWE = isWEorHoliday(d, holidays);
             
             let code = '', cellClass = 'free', title = '';
             if (wish === 'Urlaub') { code = 'U'; cellClass = 'urlaub'; title = 'Urlaub'; }
-            else if (plan[`${d}_AZV_${emp.name}`]) { code = 'AZV'; cellClass = 'azv'; title = 'AZV'; }
+            else if (plan[`${d}_AZV_${emp.id}`]) { code = 'AZV'; cellClass = 'azv'; title = 'AZV'; }
             else {
                 if (isWE) {
-                    if (plan[`${d}_WE_Tag`] === emp.name) { code = 'F'; cellClass = 'weekend'; title = 'WE Tagdienst'; }
-                    else if (plan[`${d}_WE_Nacht`] === emp.name) { code = 'N'; cellClass = 'night'; title = 'WE Nachtdienst'; }
+                    if (plan[`${d}_WE_Tag`] === emp.id) { code = 'F'; cellClass = 'weekend'; title = 'WE Tagdienst'; }
+                    else if (plan[`${d}_WE_Nacht`] === emp.id) { code = 'N'; cellClass = 'night'; title = 'WE Nachtdienst'; }
                 } else {
-                    if (plan[`${d}_Frueh`] === emp.name) { code = 'F'; cellClass = 'early'; title = 'Frühdienst'; }
-                    else if (plan[`${d}_Spaet`] === emp.name) { code = 'S'; cellClass = 'late'; title = 'Spätdienst'; }
-                    else if (plan[`${d}_Nacht`] === emp.name) { code = 'N'; cellClass = 'night'; title = 'Nachtdienst'; }
+                    if (plan[`${d}_Frueh`] === emp.id) { code = 'F'; cellClass = 'early'; title = 'Frühdienst'; }
+                    else if (plan[`${d}_Spaet`] === emp.id) { code = 'S'; cellClass = 'late'; title = 'Spätdienst'; }
+                    else if (plan[`${d}_Nacht`] === emp.id) { code = 'N'; cellClass = 'night'; title = 'Nachtdienst'; }
                 }
             }
-            html += `<td class="plan-cell ${cellClass}" onclick="openEditByEmp('${emp.name}',${d})" title="${title}">${code}</td>`;
+            html += `<td class="plan-cell ${cellClass}" onclick="openEditByEmp('${emp.id}',${d})" title="${title}">${code}</td>`;
         }
         html += '</tr>';
     }
@@ -105,9 +105,9 @@ function renderPlan() {
     
     let st = '<table class="emp-stats-table"><thead><tr><th>Name</th><th>Rolle</th><th>F</th><th>S</th><th>N</th><th>WE</th><th>AZV</th><th>Std</th><th>Diff</th></tr></thead><tbody>';
     for (const e of active) {
-        const s = stats[e.name] || { early: 0, late: 0, night: 0, weekend: 0, azv: 0, actual: 0, target: 1 };
+        const s = stats[e.id] || { early: 0, late: 0, night: 0, weekend: 0, azv: 0, actual: 0, target: 1 };
         const diff = Math.round(s.actual - s.target);
-        st += `<tr><td><strong>${e.name}</strong></td><td>${e.role}</td>
+        st += `<tr><td><strong>${esc(e.name)}</strong></td><td>${e.role}</td>
             <td style="color:${s.early < 2 ? 'var(--danger)' : 'inherit'}">${s.early}</td>
             <td style="color:${s.late < 2 ? 'var(--danger)' : 'inherit'}">${s.late}</td>
             <td style="color:${s.night < 2 ? 'var(--danger)' : 'inherit'}">${s.night}</td>

@@ -4,7 +4,7 @@ function simulate() {
     const holidays = getHolidays(data.currentYear);
     const plan = {};
     const stats = {};
-    const active = data.employees.filter(e => e.percent > 0);
+    const active = monthEmployees().filter(e => e.percent > 0);
     if (active.length === 0) return null;
     
     // Statistik initialisieren
@@ -12,19 +12,19 @@ function simulate() {
         let target = 0;
         for (let d = 1; d <= days; d++) {
             const dk = `${data.currentYear}-${data.currentMonth}-${d}`;
-            const wish = data.wishes[dk]?.[e.name];
+            const wish = data.wishes[dk]?.[e.id];
             if (!isWEorHoliday(d, holidays) && wish !== 'Urlaub' && wish !== 'FREI') {
                 target += 8 * (e.percent / 100);
             }
         }
-        stats[e.name] = { target, actual: 0, early: 0, late: 0, night: 0, weekend: 0, azv: 0 };
+        stats[e.id] = { target, actual: 0, early: 0, late: 0, night: 0, weekend: 0, azv: 0 };
     }
     
     const mustAZV = {};
     const canSpaetOrAZV = {};
     for (const e of active) {
-        mustAZV[e.name] = new Set();
-        canSpaetOrAZV[e.name] = new Set();
+        mustAZV[e.id] = new Set();
+        canSpaetOrAZV[e.id] = new Set();
     }
     
     // ========== PHASE 0: SAAL-NÄCHTE ==========
@@ -42,12 +42,12 @@ function simulate() {
         const isWE = isWEorHoliday(d, holidays);
         
         for (const e of active) {
-            const wish = data.wishes[dk]?.[e.name];
+            const wish = data.wishes[dk]?.[e.id];
             if (wish === 'Urlaub') {
-                plan[`${d}_Urlaub_${e.name}`] = true;
+                plan[`${d}_Urlaub_${e.id}`] = true;
             } else if (wish === 'FREI' && !isWE) {
-                plan[`${d}_AZV_${e.name}`] = true;
-                stats[e.name].azv++;
+                plan[`${d}_AZV_${e.id}`] = true;
+                stats[e.id].azv++;
             }
         }
     }
@@ -60,16 +60,16 @@ function simulate() {
         const wd = getWeekday(d);
         for (const e of active) {
             const dk = `${data.currentYear}-${data.currentMonth}-${d}`;
-            const wish = data.wishes[dk]?.[e.name];
+            const wish = data.wishes[dk]?.[e.id];
             if (wish === 'Urlaub' || wish === 'FREI') continue;
-            if (plan[`${d}_AZV_${e.name}`]) continue;
+            if (plan[`${d}_AZV_${e.id}`]) continue;
             
-            const rules = data.permanentRules.filter(r => r.employee === e.name && r.weekdays.includes(wd));
+            const rules = data.permanentRules.filter(r => r.employee === e.id && r.weekdays.includes(wd));
             if (rules.length > 0) {
                 const onlyFrei = rules.every(r => r.allowedShifts.length === 1 && r.allowedShifts[0] === 'FREI');
                 if (onlyFrei) {
-                    plan[`${d}_AZV_${e.name}`] = true;
-                    stats[e.name].azv++;
+                    plan[`${d}_AZV_${e.id}`] = true;
+                    stats[e.id].azv++;
                 }
             }
         }
@@ -81,19 +81,19 @@ function simulate() {
         const isWE = isWEorHoliday(d, holidays);
         
         for (const e of active) {
-            const wish = data.wishes[dk]?.[e.name];
+            const wish = data.wishes[dk]?.[e.id];
             if (!wish || wish === 'Urlaub' || wish === 'FREI' || wish.startsWith('KEIN')) continue;
-            if (hasAnyAssignment(plan, e.name, d)) continue;
+            if (hasAnyAssignment(plan, e.id, d)) continue;
             
             if (wish === 'Frueh' && !isWE && !plan[`${d}_Frueh`]) {
-                if (canWork(e.name, d, 'Frueh', plan, mustAZV, canSpaetOrAZV, holidays)) assignShift(plan, stats, e.name, d, 'Frueh', holidays);
+                if (canWork(e.id, d, 'Frueh', plan, mustAZV, canSpaetOrAZV, holidays)) assignShift(plan, stats, e.id, d, 'Frueh', holidays);
             } else if (wish === 'Spaet' && !isWE && !plan[`${d}_Spaet`]) {
-                if (canWork(e.name, d, 'Spaet', plan, mustAZV, canSpaetOrAZV, holidays)) assignShift(plan, stats, e.name, d, 'Spaet', holidays);
+                if (canWork(e.id, d, 'Spaet', plan, mustAZV, canSpaetOrAZV, holidays)) assignShift(plan, stats, e.id, d, 'Spaet', holidays);
             } else if (wish === 'Nacht') {
                 const shift = isWE ? 'WE_Nacht' : 'Nacht';
-                if (!plan[`${d}_${shift}`] && canWork(e.name, d, shift, plan, mustAZV, canSpaetOrAZV, holidays)) {
-                    assignShift(plan, stats, e.name, d, shift, holidays);
-                    markRecovery(e.name, d, days, mustAZV, canSpaetOrAZV);
+                if (!plan[`${d}_${shift}`] && canWork(e.id, d, shift, plan, mustAZV, canSpaetOrAZV, holidays)) {
+                    assignShift(plan, stats, e.id, d, shift, holidays);
+                    markRecovery(e.id, d, days, mustAZV, canSpaetOrAZV);
                 }
             }
         }
@@ -111,19 +111,19 @@ function simulate() {
             let bestEmp = null, bestSize = 0, bestScore = Infinity;
             
             for (const e of active) {
-                if (stats[e.name].night >= 5) continue;
+                if (stats[e.id].night >= 5) continue;
                 
                 let canDo = 0;
-                for (let j = 0; j < maxBlock && stats[e.name].night + canDo < 5; j++) {
+                for (let j = 0; j < maxBlock && stats[e.id].night + canDo < 5; j++) {
                     const d = seq.days[i + j];
                     if (plan[`${d}_${shift}`]) break;
-                    if (!canWork(e.name, d, shift, plan, mustAZV, canSpaetOrAZV, holidays)) break;
+                    if (!canWork(e.id, d, shift, plan, mustAZV, canSpaetOrAZV, holidays)) break;
                     canDo++;
                 }
                 
                 if (canDo >= 2 || (canDo === 1 && !bestEmp)) {
-                    const needsMore = stats[e.name].night < 2;
-                    const score = (needsMore ? -1000 : 0) - canDo * 100 + stats[e.name].night * 50 + Math.random() * 10;
+                    const needsMore = stats[e.id].night < 2;
+                    const score = (needsMore ? -1000 : 0) - canDo * 100 + stats[e.id].night * 50 + Math.random() * 10;
                     if (canDo > bestSize || (canDo === bestSize && score < bestScore)) {
                         bestEmp = e; bestSize = canDo; bestScore = score;
                     }
@@ -131,8 +131,8 @@ function simulate() {
             }
             
             if (bestEmp && bestSize > 0) {
-                for (let j = 0; j < bestSize; j++) assignShift(plan, stats, bestEmp.name, seq.days[i + j], shift, holidays);
-                markRecovery(bestEmp.name, seq.days[i + bestSize - 1], days, mustAZV, canSpaetOrAZV);
+                for (let j = 0; j < bestSize; j++) assignShift(plan, stats, bestEmp.id, seq.days[i + j], shift, holidays);
+                markRecovery(bestEmp.id, seq.days[i + bestSize - 1], days, mustAZV, canSpaetOrAZV);
                 i += bestSize;
             } else { i++; }
         }
@@ -140,10 +140,10 @@ function simulate() {
     
     // ========== PHASE 5: RECOVERY TAGE -> AZV ==========
     for (const e of active) {
-        for (const d of mustAZV[e.name]) {
-            if (d <= days && !hasAnyAssignment(plan, e.name, d) && !isWEorHoliday(d, holidays)) {
-                plan[`${d}_AZV_${e.name}`] = true;
-                stats[e.name].azv++;
+        for (const d of mustAZV[e.id]) {
+            if (d <= days && !hasAnyAssignment(plan, e.id, d) && !isWEorHoliday(d, holidays)) {
+                plan[`${d}_AZV_${e.id}`] = true;
+                stats[e.id].azv++;
             }
         }
     }
@@ -155,7 +155,7 @@ function simulate() {
         
         for (const shift of shifts) {
             if (plan[`${d}_${shift}`]) continue;
-            let cands = active.filter(e => canWork(e.name, d, shift, plan, mustAZV, canSpaetOrAZV, holidays));
+            let cands = active.filter(e => canWork(e.id, d, shift, plan, mustAZV, canSpaetOrAZV, holidays));
             
             if (shift === 'Frueh') {
                 const fas = cands.filter(e => e.role === 'FA');
@@ -164,7 +164,7 @@ function simulate() {
             if (cands.length === 0) continue;
             
             cands.sort((a, b) => {
-                const sa = stats[a.name], sb = stats[b.name];
+                const sa = stats[a.id], sb = stats[b.id];
                 if (shift === 'Spaet') {
                     const aNeed = sa.late < 2 ? 2 - sa.late : 0;
                     const bNeed = sb.late < 2 ? 2 - sb.late : 0;
@@ -172,19 +172,19 @@ function simulate() {
                 }
                 return (sa.actual / (sa.target || 1)) - (sb.actual / (sb.target || 1)) + (Math.random() - 0.5) * 0.1;
             });
-            assignShift(plan, stats, cands[0].name, d, shift, holidays);
+            assignShift(plan, stats, cands[0].id, d, shift, holidays);
         }
     }
     
     // ========== PHASE 7: RECOVERY TAG 2 -> Spät oder AZV ==========
     for (const e of active) {
-        for (const d of canSpaetOrAZV[e.name]) {
-            if (d <= days && !hasAnyAssignment(plan, e.name, d) && !isWEorHoliday(d, holidays)) {
-                if (stats[e.name].late < 2 && !plan[`${d}_Spaet`]) {
-                    assignShift(plan, stats, e.name, d, 'Spaet', holidays);
+        for (const d of canSpaetOrAZV[e.id]) {
+            if (d <= days && !hasAnyAssignment(plan, e.id, d) && !isWEorHoliday(d, holidays)) {
+                if (stats[e.id].late < 2 && !plan[`${d}_Spaet`]) {
+                    assignShift(plan, stats, e.id, d, 'Spaet', holidays);
                 } else {
-                    plan[`${d}_AZV_${e.name}`] = true;
-                    stats[e.name].azv++;
+                    plan[`${d}_AZV_${e.id}`] = true;
+                    stats[e.id].azv++;
                 }
             }
         }
@@ -196,11 +196,11 @@ function simulate() {
         if (isWE) continue;
         for (const e of active) {
             const dk = `${data.currentYear}-${data.currentMonth}-${d}`;
-            const wish = data.wishes[dk]?.[e.name];
+            const wish = data.wishes[dk]?.[e.id];
             if (wish === 'Urlaub') continue;
-            if (!hasAnyAssignment(plan, e.name, d)) {
-                plan[`${d}_AZV_${e.name}`] = true;
-                stats[e.name].azv++;
+            if (!hasAnyAssignment(plan, e.id, d)) {
+                plan[`${d}_AZV_${e.id}`] = true;
+                stats[e.id].azv++;
             }
         }
     }
@@ -212,14 +212,14 @@ function simulate() {
         const required = isWE ? ['WE_Tag', 'WE_Nacht'] : ['Frueh', 'Spaet', 'Nacht'];
         for (const s of required) { if (!plan[`${d}_${s}`]) score += 1000000; }
         if (!isWE && plan[`${d}_Frueh`]) {
-            const emp = data.employees.find(x => x.name === plan[`${d}_Frueh`]);
+            const emp = active.find(x => x.id === plan[`${d}_Frueh`]);
             if (!emp || emp.role !== 'FA') score += 100000;
         }
     }
     
     // Zickzack-Vermeidung
     for (const e of active) {
-        const s = stats[e.name];
+        const s = stats[e.id];
         if (s.night < 2) score += (2 - s.night) * 500000;
         if (s.night > 5) score += (s.night - 5) * 500000;
         if (s.late < 2) score += (2 - s.late) * 300000;
@@ -230,9 +230,9 @@ function simulate() {
         let shiftChanges = 0;
         for (let d = 1; d <= days; d++) {
             let currentType = null;
-            if (plan[`${d}_Frueh`] === e.name || plan[`${d}_WE_Tag`] === e.name) currentType = 'F';
-            else if (plan[`${d}_Spaet`] === e.name) currentType = 'S';
-            else if (plan[`${d}_Nacht`] === e.name || plan[`${d}_WE_Nacht`] === e.name) currentType = 'N';
+            if (plan[`${d}_Frueh`] === e.id || plan[`${d}_WE_Tag`] === e.id) currentType = 'F';
+            else if (plan[`${d}_Spaet`] === e.id) currentType = 'S';
+            else if (plan[`${d}_Nacht`] === e.id || plan[`${d}_WE_Nacht`] === e.id) currentType = 'N';
             
             if (currentType && lastShiftType && currentType !== lastShiftType) shiftChanges++;
             if (currentType) lastShiftType = currentType;

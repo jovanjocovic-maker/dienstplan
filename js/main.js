@@ -10,11 +10,15 @@ function init() {
     }
     migratePlans();
     loadCurrentPlan();
+    const migrated = migrateEmployees();
+    const pruned = pruneOldData();
+    if (pruned) loadCurrentPlan();
+    if (migrated || pruned) saveLocalOnly();
     updateMonthLabel();
     renderAll();
     initDataFile();
     initGitHub();
 }
 
-function renderAll() { migratePlans(); renderEmployees(); renderPlan(); }
+function renderAll() { migratePlans(); migrateEmployees(); renderEmployees(); renderPlan(); }
 document.addEventListener('DOMContentLoaded', init);

@@ -2,6 +2,7 @@
 let data = {
     employees: [
         // Beispiel-Team (wird durch gespeicherte Daten ersetzt)
+        // (alte Form ohne ID – wird beim Start automatisch umgewandelt)
         { name: 'Facharzt 1', percent: 100, vacation: 30, role: 'FA' },
         { name: 'Facharzt 2', percent: 80, vacation: 30, role: 'FA' },
         { name: 'Facharzt 3', percent: 80, vacation: 30, role: 'FA' },

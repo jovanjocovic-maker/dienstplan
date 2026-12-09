@@ -33,6 +33,7 @@ function migratePlans() {
 function normalizeLoadedPlans() {
     migratePlans();
     loadCurrentPlan();
+    migrateEmployees();
 }
 
 function hasPlanForCurrentMonth() {

@@ -71,6 +71,7 @@
 
             <div class="card">
                 <div class="card-title">➕ Neuer Mitarbeiter</div>
+                <div class="info-box">Neue Mitarbeiter sind ab dem oben gewählten Monat im Team.</div>
                 <div class="form-row">
                     <div class="form-group"><label class="form-label">Name</label><input type="text" class="form-input" id="empName"></div>
                     <div class="form-group"><label class="form-label">Prozent</label><input type="number" class="form-input" id="empPercent" value="100"></div>
@@ -80,7 +81,7 @@
                 <button class="btn btn-primary" onclick="addEmployee()">+ Hinzufügen</button>
             </div>
             <div class="card">
-                <div class="card-title">👥 Team</div>
+                <div class="card-title">👥 Team – <span id="empTeamMonth"></span></div>
                 <div id="empList" class="emp-list"></div>
             </div>
         </div>
@@ -164,7 +165,8 @@
                 <div class="form-group"><label class="form-label">Urlaub (Tage)</label><input type="number" class="form-input" id="editEmpVacation" min="0"></div>
             </div>
             <div class="form-group"><label class="form-label">Rolle</label><select class="form-select" id="editEmpRole"><option value="FA">Facharzt (FA)</option><option value="AA">Assistenzarzt (AA)</option></select></div>
-            <div class="info-box">Tipp: 0 % = Mitarbeiter bleibt gespeichert, wird aber nicht eingeplant.</div>
+            <div class="info-box" id="editEmpInfo"></div>
+            <div class="info-box">Tipp: 0 % = Mitarbeiter bleibt im Team, wird aber nicht eingeplant.</div>
             <div class="modal-actions">
                 <button class="btn btn-secondary" onclick="closeModal('employeeModal')">Abbrechen</button>
                 <button class="btn btn-primary" style="width:auto" onclick="saveEmployeeEdit()">💾 Speichern</button>
@@ -200,6 +202,7 @@
     <script src="js/core/config.js"></script>
     <script src="js/core/state.js"></script>
     <script src="js/core/plans.js"></script>
+    <script src="js/core/employees-model.js"></script>
     <script src="js/core/storage.js"></script>
     <script src="js/core/datafile.js"></script>
     <script src="js/core/crypto.js"></script>
