@@ -79,7 +79,7 @@ GitHub se u testovima simulira – ništa se ne šalje na internet.
 
 ## Verzije
 
-- **v15** – original, jedan fajl (commit `f2a7238`, tag `v15-original`)
+- **v15** – original, jedan fajl (commit `f2a7238`, grana `v15-original`)
 - **v15.1** – isti kod, samo raspoređen u foldere. Ponašanje identično.
 - **v15.2** – cela aplikacija na nemačkom (dugmad, poruke, komentari u kodu). Interni ključevi (Frueh, KEIN_Nacht…) ostali isti zbog sačuvanih podataka; prikazuju se preko `LABELS` u `js/core/config.js`. „Ferien“ → „Feiertage“.
 - **v15.3** – praznici samo za Sachsen (§ 1 SächsSFG): dodat Reformationstag; izbačeni Hl. Drei Könige, Allerheiligen, Fronleichnam, Ostersonntag, Pfingstsonntag. Ispravljen Buß- und Bettag (bio pogrešan kad 23.11. pada u sredu, npr. 2033).
