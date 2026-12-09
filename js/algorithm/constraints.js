@@ -6,6 +6,25 @@ function hasAnyAssignment(plan, emp, d) {
     return false;
 }
 
+// ---------- Übergang vom Vormonat ----------
+// Letzte Tage des Vormonatsplans: Nachtdienst am letzten bzw. vorletzten Tag
+// und Spätdienst am letzten Tag wirken in den neuen Monat hinein.
+let prevMonthCarry = null;
+
+function getPrevMonthCarry() {
+    const res = { lastSpaet: new Set(), nightLastDay: new Set(), nightSecondLastDay: new Set() };
+    const prevMk = addMonths(monthKey(), -1);
+    const prev = data.plans && data.plans[prevMk] && data.plans[prevMk].plan;
+    if (!prev) return res;
+    const [py, pm] = prevMk.split('-').map(Number);
+    const last = getDaysInMonth(py, pm);
+    const nightOf = d => [prev[`${d}_Nacht`], prev[`${d}_WE_Nacht`]];
+    for (const id of nightOf(last)) if (id) res.nightLastDay.add(id);
+    for (const id of nightOf(last - 1)) if (id && !res.nightLastDay.has(id)) res.nightSecondLastDay.add(id);
+    if (prev[`${last}_Spaet`]) res.lastSpaet.add(prev[`${last}_Spaet`]);
+    return res;
+}
+
 function canWork(emp, d, shift, plan, mustAZV, canSpaetOrAZV, holidays) {
     const dk = `${data.currentYear}-${data.currentMonth}-${d}`;
     const wish = data.wishes[dk]?.[emp] || '';
@@ -28,6 +47,8 @@ function canWork(emp, d, shift, plan, mustAZV, canSpaetOrAZV, holidays) {
     if (canSpaetOrAZV[emp]?.has(d) && shift !== 'Spaet') return false;
     if (hasAnyAssignment(plan, emp, d)) return false;
     if (d > 1 && plan[`${d-1}_Spaet`] === emp && (shift === 'Frueh' || shift === 'Frueh2' || shift === 'WE_Tag')) return false;
+    // Spätdienst am letzten Tag des Vormonats → kein Frühdienst am 1.
+    if (d === 1 && prevMonthCarry && prevMonthCarry.lastSpaet.has(emp) && (shift === 'Frueh' || shift === 'Frueh2' || shift === 'WE_Tag')) return false;
     
     return true;
 }

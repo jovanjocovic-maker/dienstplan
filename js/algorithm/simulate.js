@@ -1,4 +1,4 @@
-// Eine Simulation des Plans: Phasen 0–8 + Bewertung
+// Eine Simulation des Plans: Übergang Vormonat, Phasen 1–8 + Bewertung
 function simulate() {
     const days = getDaysInMonth(data.currentYear, data.currentMonth);
     const holidays = getHolidays(data.currentYear);
@@ -25,6 +25,15 @@ function simulate() {
     for (const e of active) {
         mustAZV[e.id] = new Set();
         canSpaetOrAZV[e.id] = new Set();
+    }
+
+    // ========== ÜBERGANG VOM VORMONAT ==========
+    // Nachtdienst am letzten Tag des Vormonats → 1. frei (AZV), 2. nur Spät oder AZV
+    // Nachtdienst am vorletzten Tag → 1. nur Spät oder AZV
+    prevMonthCarry = getPrevMonthCarry();
+    for (const e of active) {
+        if (prevMonthCarry.nightLastDay.has(e.id)) markRecovery(e.id, 0, days, mustAZV, canSpaetOrAZV);
+        else if (prevMonthCarry.nightSecondLastDay.has(e.id)) canSpaetOrAZV[e.id].add(1);
     }
     
     // ========== PHASE 1: URLAUB & FREI WÜNSCHE ==========

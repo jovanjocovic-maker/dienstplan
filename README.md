@@ -82,3 +82,4 @@ tools/build.py             Pravi dist/dienstplaner.html
 - **v16.2** – algoritam: Saalanästhesist ukinut (kartica, red u planu i Excelu, stari podaci obrisani). Mo–Fr 2 osobe u Früh (bar 1 Facharzt), vikend/praznik 1 dnevna. Brojač FD crven ako fali osoba. Ručno: Früh popunjava slobodno mesto.
 - **v16.3** – noćna smena (radni dan) računa se 8 h umesto 10 h.
 - **v16.4** – profil radnika (Team → klik na ime): prekovremeni sati se prenose iz prethodnog meseca i mogu ručno da se promene za svaki mesec; prosek smena 6 meseci; godišnji (pravo + resturlaub − uzeto); želje za sledeći mesec sa ✓/✗. U listi tima vidi se stanje sati.
+- **v16.5** – algoritam gleda kraj prethodnog meseca: noćna poslednjeg dana → 1. slobodan (AZV), 2. samo Spät/AZV; noćna pretposlednjeg dana → 1. samo Spät/AZV; Spät poslednjeg dana → 1. bez Früh. Ručne izmene namerno bez ograničenja.
