@@ -15,6 +15,7 @@
     <header class="header">
         <div class="header-top">
             <h1>📋 Dienstplaner</h1>
+            <div id="dataFileBar" class="datafile-bar"></div>
         </div>
         <div class="header-controls">
             <div class="month-nav">
@@ -49,8 +50,13 @@
 
         <div id="page-employees" class="page">
             <div class="card">
-                <div class="card-title">💾 Datensicherung (iOS/iPad)</div>
-                <div class="info-box">Team und Einstellungen in eine Datei sichern – ideal für die Übertragung auf ein anderes Gerät.</div>
+                <div class="card-title">💾 Datendatei (automatisch speichern)</div>
+                <div id="dataFileCard"></div>
+            </div>
+
+            <div class="card">
+                <div class="card-title">📦 Backup (manuell)</div>
+                <div class="info-box">Kopie aller Daten als Datei – z. B. für ein anderes Gerät oder als zusätzliche Sicherung.</div>
                 <div class="btn-grid" style="display:flex; gap:10px;">
                     <button class="btn btn-secondary" style="flex:1;" onclick="exportBackup()">📥 Backup herunterladen</button>
                     <input type="file" id="importFile" style="display:none" accept=".json" onchange="importBackup(event)">
@@ -176,6 +182,7 @@
     <script src="js/core/config.js"></script>
     <script src="js/core/state.js"></script>
     <script src="js/core/storage.js"></script>
+    <script src="js/core/datafile.js"></script>
     <script src="js/core/holidays.js"></script>
     <script src="js/core/dates.js"></script>
     <script src="js/ui/ui.js"></script>

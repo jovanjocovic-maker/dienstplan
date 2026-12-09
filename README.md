@@ -25,6 +25,7 @@ js/core/                   Osnova – koriste je svi ostali delovi
   config.js                Tipovi smena (sati, oznake), meseci, dani
   state.js                 Podaci aplikacije (zaposleni, želje, pravila, plan)
   storage.js               Čuvanje u browseru + Backup/Restore (JSON)
+  datafile.js              Automatsko čuvanje u JSON fajl (Edge/Chrome), npr. na mrežnom disku
   holidays.js              Praznici (samo Sachsen)
   dates.js                 Pomoćne funkcije za datume (vikend, dan u nedelji)
 
@@ -66,3 +67,4 @@ tools/build.py             Pravi dist/dienstplaner.html
 - **v15.2** – cela aplikacija na nemačkom (dugmad, poruke, komentari u kodu). Interni ključevi (Frueh, KEIN_Nacht…) ostali isti zbog sačuvanih podataka; prikazuju se preko `LABELS` u `js/core/config.js`. „Ferien“ → „Feiertage“.
 - **v15.3** – praznici samo za Sachsen (§ 1 SächsSFG): dodat Reformationstag; izbačeni Hl. Drei Könige, Allerheiligen, Fronleichnam, Ostersonntag, Pfingstsonntag. Ispravljen Buß- und Bettag (bio pogrešan kad 23.11. pada u sredu, npr. 2033).
 - **v15.4** – izmena profila radnika (✏️: ime, procenat, godišnji, uloga). Promena imena se prenosi u želje, pravila i plan. Čuvanje otpornije na greške + zahtev browseru da trajno čuva podatke.
+- **v15.5** – „Datendatei“: svi podaci se automatski čuvaju u `Dienstplan_Daten.json` (npr. lični folder na mrežnom disku na poslu). Posle restarta browsera jedan klik „Weiter mit …“. Novije podatke (fajl ili browser) uvek pobeđuju.

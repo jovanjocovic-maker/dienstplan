@@ -6,6 +6,13 @@ const STORAGE_KEY = 'dienstplaner_v15';
 let storageWarned = false;
 
 function saveData() {
+    data.savedAt = Date.now();
+    saveLocalOnly();
+    if (typeof scheduleDataFileWrite === 'function') scheduleDataFileWrite();
+}
+
+// Nur in den Browser schreiben (ohne Datendatei)
+function saveLocalOnly() {
     try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
     } catch (err) {

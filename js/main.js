@@ -10,6 +10,7 @@ function init() {
     }
     updateMonthLabel();
     renderAll();
+    initDataFile();
 }
 
 function renderAll() { renderEmployees(); renderPlan(); }
