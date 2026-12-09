@@ -117,12 +117,15 @@ function simulate() {
                 if (stats[e.id].night >= 5) continue;
                 
                 let canDo = 0;
+                const tentative = []; // Blocktage vorläufig eintragen, damit z. B. „Tage am Stück“ den ganzen Block sieht
                 for (let j = 0; j < maxBlock && stats[e.id].night + canDo < 5; j++) {
                     const d = seq.days[i + j];
                     if (plan[`${d}_${shift}`]) break;
                     if (!canWork(e.id, d, shift, plan, mustAZV, canSpaetOrAZV, holidays)) break;
+                    plan[`${d}_${shift}`] = e.id; tentative.push(`${d}_${shift}`);
                     canDo++;
                 }
+                for (const k of tentative) delete plan[k];
                 
                 if (canDo >= 2 || (canDo === 1 && !bestEmp)) {
                     const needsMore = stats[e.id].night < 2;

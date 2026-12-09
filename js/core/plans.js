@@ -10,13 +10,15 @@ function monthKey(y = data.currentYear, m = data.currentMonth) {
 function storeCurrentPlan() {
     if (!data.plans) data.plans = {};
     const k = monthKey();
-    if (data.currentPlan) data.plans[k] = { plan: data.currentPlan, stats: data.currentStats };
+    if (data.currentPlan) data.plans[k] = { month: k, plan: data.currentPlan, stats: data.currentStats };
     else delete data.plans[k];
 }
 
 // Plan des gewählten Monats laden
 function loadCurrentPlan() {
-    const e = (data.plans || {})[monthKey()];
+    const k = monthKey();
+    const e = (data.plans || {})[k];
+    if (e && e.month && e.month !== k) console.warn(`Plan unter ${k} gehört zu ${e.month}`);
     data.currentPlan = e ? e.plan : null;
     data.currentStats = e ? e.stats : null;
 }

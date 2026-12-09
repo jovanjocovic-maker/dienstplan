@@ -197,9 +197,9 @@ main { padding: 16px; max-width: 1200px; margin: 0 auto; }
         </div>
         <div class="header-controls">
             <div class="month-nav">
-                <button onclick="changeMonth(-1)">◀</button>
+                <button id="monthPrev" onclick="changeMonth(-1)">◀</button>
                 <span class="month-label" id="monthLabel">Jan 2026</span>
-                <button onclick="changeMonth(1)">▶</button>
+                <button id="monthNext" onclick="changeMonth(1)">▶</button>
             </div>
             <button class="action-btn btn-generate" onclick="generatePlan()">🎲 Generieren</button>
             <button class="action-btn btn-export" onclick="exportExcel()">📊 Excel</button>
@@ -469,13 +469,15 @@ function monthKey(y = data.currentYear, m = data.currentMonth) {
 function storeCurrentPlan() {
     if (!data.plans) data.plans = {};
     const k = monthKey();
-    if (data.currentPlan) data.plans[k] = { plan: data.currentPlan, stats: data.currentStats };
+    if (data.currentPlan) data.plans[k] = { month: k, plan: data.currentPlan, stats: data.currentStats };
     else delete data.plans[k];
 }
 
 // Plan des gewählten Monats laden
 function loadCurrentPlan() {
-    const e = (data.plans || {})[monthKey()];
+    const k = monthKey();
+    const e = (data.plans || {})[k];
+    if (e && e.month && e.month !== k) console.warn(`Plan unter ${k} gehört zu ${e.month}`);
     data.currentPlan = e ? e.plan : null;
     data.currentStats = e ? e.stats : null;
 }
@@ -1545,6 +1547,7 @@ function updateMonthLabel() { document.getElementById('monthLabel').textContent 
 
 
 function changeMonth(delta) {
+    if (typeof generatingMonth !== 'undefined' && generatingMonth) { showToast('Bitte warten – Plan wird erstellt…'); return; }
     storeCurrentPlan();                 // Plan des alten Monats behalten
     data.currentMonth += delta;
     if (data.currentMonth > 12) { data.currentMonth = 1; data.currentYear++; }
@@ -2066,29 +2069,53 @@ function deleteRule(i) { data.permanentRules.splice(i, 1); saveData(); renderRul
 // ========== JOVANS ALGORITHMUS ==========
 // ==========================================
 
+// Der Plan wird immer für den Monat erstellt, der beim Klick angezeigt war.
+// Während der Erstellung sind Monatswechsel und „Generieren“ gesperrt.
+let generatingMonth = null;
+
 function generatePlan() {
+    if (generatingMonth) return;
+    const target = { y: data.currentYear, m: data.currentMonth };
     if (data.currentPlan) {
-        askConfirm('Plan neu erstellen?', `Für ${MONTHS[data.currentMonth - 1]} ${data.currentYear} gibt es schon einen Plan. Neu generieren? Manuelle Änderungen gehen verloren.`, 'Neu generieren', runGeneratePlan);
+        askConfirm('Plan neu erstellen?', `Für ${MONTHS[target.m - 1]} ${target.y} gibt es schon einen Plan. Neu generieren? Manuelle Änderungen gehen verloren.`, 'Neu generieren', () => runGeneratePlan(target));
         return;
     }
-    runGeneratePlan();
+    runGeneratePlan(target);
 }
 
-function runGeneratePlan() {
-    showToast('Generiere...');
+function setGenerating(target) {
+    generatingMonth = target ? monthKey(target.y, target.m) : null;
+    document.querySelectorAll('.month-nav button, .btn-generate').forEach(b => { b.disabled = !!target; b.style.opacity = target ? 0.4 : ''; });
+}
+
+function runGeneratePlan(target = { y: data.currentYear, m: data.currentMonth }) {
+    if (generatingMonth) return;
+    // Zum Zielmonat wechseln, falls inzwischen ein anderer angezeigt wird
+    if (data.currentYear !== target.y || data.currentMonth !== target.m) {
+        storeCurrentPlan();
+        data.currentYear = target.y; data.currentMonth = target.m;
+        loadCurrentPlan(); updateMonthLabel(); renderAll();
+    }
+    const label = `${MONTHS[target.m - 1]} ${target.y}`;
+    setGenerating(target);
+    showToast(`⏳ Erstelle Plan für ${label}…`);
     setTimeout(() => {
-        let best = null;
-        for (let i = 0; i < 150; i++) {
-            const r = simulate();
-            if (r && (!best || r.score < best.score)) best = r;
-        }
-        if (best) {
-            data.currentPlan = best.plan;
-            data.currentStats = best.stats;
-            saveData(); renderPlan();
-            showToast(`Fertig!`, 'success');
-        } else {
-            showToast('Fehler!', 'error');
+        try {
+            let best = null;
+            for (let i = 0; i < 150; i++) {
+                const r = simulate();
+                if (r && (!best || r.score < best.score)) best = r;
+            }
+            if (best) {
+                data.currentPlan = best.plan;
+                data.currentStats = best.stats;
+                saveData(); renderPlan();
+                showToast(`Fertig! Plan für ${label} erstellt`, 'success');
+            } else {
+                showToast('Fehler!', 'error');
+            }
+        } finally {
+            setGenerating(null);
         }
     }, 50);
 }
@@ -2213,12 +2240,15 @@ function simulate() {
                 if (stats[e.id].night >= 5) continue;
                 
                 let canDo = 0;
+                const tentative = []; // Blocktage vorläufig eintragen, damit z. B. „Tage am Stück“ den ganzen Block sieht
                 for (let j = 0; j < maxBlock && stats[e.id].night + canDo < 5; j++) {
                     const d = seq.days[i + j];
                     if (plan[`${d}_${shift}`]) break;
                     if (!canWork(e.id, d, shift, plan, mustAZV, canSpaetOrAZV, holidays)) break;
+                    plan[`${d}_${shift}`] = e.id; tentative.push(`${d}_${shift}`);
                     canDo++;
                 }
+                for (const k of tentative) delete plan[k];
                 
                 if (canDo >= 2 || (canDo === 1 && !bestEmp)) {
                     const needsMore = stats[e.id].night < 2;

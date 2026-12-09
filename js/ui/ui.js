@@ -6,6 +6,7 @@ function updateMonthLabel() { document.getElementById('monthLabel').textContent 
 
 
 function changeMonth(delta) {
+    if (typeof generatingMonth !== 'undefined' && generatingMonth) { showToast('Bitte warten – Plan wird erstellt…'); return; }
     storeCurrentPlan();                 // Plan des alten Monats behalten
     data.currentMonth += delta;
     if (data.currentMonth > 12) { data.currentMonth = 1; data.currentYear++; }
