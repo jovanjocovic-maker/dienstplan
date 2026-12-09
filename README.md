@@ -25,7 +25,7 @@ js/core/                   Osnova – koriste je svi ostali delovi
   config.js                Tipovi smena (sati, oznake), meseci, dani
   state.js                 Podaci aplikacije (zaposleni, želje, pravila, plan)
   storage.js               Čuvanje u browseru + Backup/Restore (JSON)
-  holidays.js              Praznici
+  holidays.js              Praznici (samo Sachsen)
   dates.js                 Pomoćne funkcije za datume (vikend, dan u nedelji)
 
 js/ui/ui.js                Toast poruke, prozori, promena meseca i kartica
@@ -64,3 +64,4 @@ tools/build.py             Pravi dist/dienstplaner.html
 - **v15** – original, jedan fajl (commit `f2a7238`)
 - **v15.1** – isti kod, samo raspoređen u foldere. Ponašanje identično.
 - **v15.2** – cela aplikacija na nemačkom (dugmad, poruke, komentari u kodu). Interni ključevi (Frueh, KEIN_Nacht…) ostali isti zbog sačuvanih podataka; prikazuju se preko `LABELS` u `js/core/config.js`. „Ferien“ → „Feiertage“.
+- **v15.3** – praznici samo za Sachsen (§ 1 SächsSFG): dodat Reformationstag; izbačeni Hl. Drei Könige, Allerheiligen, Fronleichnam, Ostersonntag, Pfingstsonntag. Ispravljen Buß- und Bettag (bio pogrešan kad 23.11. pada u sredu, npr. 2033).
