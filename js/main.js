@@ -8,11 +8,13 @@ function init() {
         if(parsed.employees) data.employees = parsed.employees; 
         data = { ...data, ...parsed };
     }
+    migratePlans();
+    loadCurrentPlan();
     updateMonthLabel();
     renderAll();
     initDataFile();
     initGitHub();
 }
 
-function renderAll() { renderEmployees(); renderPlan(); }
+function renderAll() { migratePlans(); renderEmployees(); renderPlan(); }
 document.addEventListener('DOMContentLoaded', init);

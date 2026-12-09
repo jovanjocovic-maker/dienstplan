@@ -6,11 +6,21 @@ function updateMonthLabel() { document.getElementById('monthLabel').textContent 
 
 
 function changeMonth(delta) {
+    storeCurrentPlan();                 // Plan des alten Monats behalten
     data.currentMonth += delta;
     if (data.currentMonth > 12) { data.currentMonth = 1; data.currentYear++; }
     if (data.currentMonth < 1) { data.currentMonth = 12; data.currentYear--; }
-    data.currentPlan = null; data.currentStats = null;
+    loadCurrentPlan();                  // Plan des neuen Monats laden (falls vorhanden)
     saveData(); updateMonthLabel(); renderAll();
+}
+
+// Bestätigungsdialog (Titel, Text, Button-Beschriftung, Aktion)
+function askConfirm(title, text, buttonLabel, callback) {
+    document.getElementById('deleteTitle').textContent = title;
+    document.getElementById('deleteText').textContent = text;
+    document.getElementById('deleteBtn').textContent = buttonLabel;
+    deleteCallback = callback;
+    openModal('deleteModal');
 }
 
 function showPage(pageId, btn) {

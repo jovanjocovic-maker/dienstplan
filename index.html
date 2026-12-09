@@ -187,11 +187,11 @@
 
     <div class="modal-overlay" id="deleteModal">
         <div class="modal">
-            <div class="modal-title">Löschen?</div>
+            <div class="modal-title" id="deleteTitle">Löschen?</div>
             <p id="deleteText"></p>
             <div class="modal-actions">
                 <button class="btn btn-secondary" onclick="closeModal('deleteModal')">Abbrechen</button>
-                <button class="btn btn-danger" onclick="confirmDelete()">Löschen</button>
+                <button class="btn btn-danger" id="deleteBtn" onclick="confirmDelete()">Löschen</button>
             </div>
         </div>
     </div>
@@ -199,6 +199,7 @@
     <!-- Reihenfolge ist wichtig: core -> ui -> features -> algorithm -> plan -> export -> main -->
     <script src="js/core/config.js"></script>
     <script src="js/core/state.js"></script>
+    <script src="js/core/plans.js"></script>
     <script src="js/core/storage.js"></script>
     <script src="js/core/datafile.js"></script>
     <script src="js/core/crypto.js"></script>

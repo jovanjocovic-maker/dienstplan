@@ -4,6 +4,14 @@
 // ==========================================
 
 function generatePlan() {
+    if (data.currentPlan) {
+        askConfirm('Plan neu erstellen?', `Für ${MONTHS[data.currentMonth - 1]} ${data.currentYear} gibt es schon einen Plan. Neu generieren? Manuelle Änderungen gehen verloren.`, 'Neu generieren', runGeneratePlan);
+        return;
+    }
+    runGeneratePlan();
+}
+
+function runGeneratePlan() {
     showToast('Generiere...');
     setTimeout(() => {
         let best = null;

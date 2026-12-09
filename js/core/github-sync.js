@@ -83,12 +83,19 @@ function ghCollectNames() {
     for (const e of data.employees || []) add(e.name);
     for (const w of Object.values(data.wishes || {})) for (const n of Object.keys(w || {})) add(n);
     for (const r of data.permanentRules || []) add(r.employee);
-    for (const [k, v] of Object.entries(data.currentPlan || {})) {
-        const m = k.match(PLAN_PERSON_KEY);
-        if (m) add(m[3]);
-        if (typeof v === 'string') add(v);
-    }
+    const addPlan = plan => {
+        for (const [k, v] of Object.entries(plan || {})) {
+            const m = k.match(PLAN_PERSON_KEY);
+            if (m) add(m[3]);
+            if (typeof v === 'string') add(v);
+        }
+    };
+    addPlan(data.currentPlan);
     for (const n of Object.keys(data.currentStats || {})) add(n);
+    for (const e of Object.values(data.plans || {})) {
+        addPlan(e.plan);
+        for (const n of Object.keys(e.stats || {})) add(n);
+    }
     return all;
 }
 
@@ -98,12 +105,19 @@ function ghFindPlainNames(p) {
     for (const e of p.employees || []) if ('name' in e || !ok(e.id)) bad.push('employee');
     for (const w of Object.values(p.wishes || {})) for (const n of Object.keys(w || {})) if (!ok(n)) bad.push('wish');
     for (const r of p.permanentRules || []) if (!ok(r.employee)) bad.push('rule');
-    for (const [k, v] of Object.entries(p.currentPlan || {})) {
-        const m = k.match(PLAN_PERSON_KEY);
-        if (m && !ok(m[3])) bad.push('planKey');
-        if (typeof v === 'string' && !ok(v)) bad.push('plan');
-    }
+    const checkPlan = plan => {
+        for (const [k, v] of Object.entries(plan || {})) {
+            const m = k.match(PLAN_PERSON_KEY);
+            if (m && !ok(m[3])) bad.push('planKey');
+            if (typeof v === 'string' && !ok(v)) bad.push('plan');
+        }
+    };
+    checkPlan(p.currentPlan);
     for (const n of Object.keys(p.currentStats || {})) if (!ok(n)) bad.push('stats');
+    for (const e of Object.values(p.plans || {})) {
+        checkPlan(e.plan);
+        for (const n of Object.keys(e.stats || {})) if (!ok(n)) bad.push('stats');
+    }
     return bad;
 }
 
@@ -147,7 +161,9 @@ async function ghBuildFile() {
         for (const [n, v] of Object.entries(st)) out[id(n)] = v;
         return out;
     };
-    const payload = { ...data, employees, others, wishes, permanentRules, currentPlan: mapPlan(data.currentPlan), currentStats: mapStats(data.currentStats) };
+    const plans = {};
+    for (const [mk, e] of Object.entries(data.plans || {})) plans[mk] = { plan: mapPlan(e.plan), stats: mapStats(e.stats) };
+    const payload = { ...data, employees, others, wishes, permanentRules, plans, currentPlan: mapPlan(data.currentPlan), currentStats: mapStats(data.currentStats) };
 
     // Sicherheitsprüfung: an jeder Stelle, an der eine Person steht, darf nur eine ID (M1, X1 …) stehen
     const bad = ghFindPlainNames(payload);
@@ -200,7 +216,12 @@ async function ghReadFile(file) {
         return out;
     };
     delete p.others;
-    return { ...p, employees, wishes, permanentRules, currentPlan: mapPlan(p.currentPlan), currentStats: mapStats(p.currentStats), savedAt: file.savedAt };
+    let plans;
+    if (p.plans) {
+        plans = {};
+        for (const [mk, e] of Object.entries(p.plans)) plans[mk] = { plan: mapPlan(e.plan), stats: mapStats(e.stats) };
+    }
+    return { ...p, employees, wishes, permanentRules, plans, currentPlan: mapPlan(p.currentPlan), currentStats: mapStats(p.currentStats), savedAt: file.savedAt };
 }
 
 // ---------- Hochladen ----------
@@ -275,7 +296,8 @@ async function unlockGitHub() {
             const linked = data.ghLinked === ghRepoId();
             if (!linked || (remote.savedAt || 0) >= (data.savedAt || 0)) {
                 if (remote.employees) data.employees = remote.employees;
-                data = { ...data, ...remote, ghLinked: ghRepoId() };
+                data = { ...data, ...remote, plans: remote.plans, ghLinked: ghRepoId() };
+                normalizeLoadedPlans();
                 saveLocalOnly();
                 updateMonthLabel();
                 renderAll();
@@ -318,14 +340,12 @@ function connectGitHub() {
 }
 
 function removeGitHubToken() {
-    deleteCallback = () => {
+    askConfirm('Token entfernen?', 'GitHub-Token von diesem Gerät entfernen? (Daten auf GitHub bleiben erhalten)', 'Entfernen', () => {
         try { localStorage.removeItem(GH_SETTINGS_KEY); } catch (e) {}
         ghSettings = null; ghKey = null; ghSha = null; ghState = 'off';
         renderGitHubStatus();
         showToast('Token entfernt', 'success');
-    };
-    document.getElementById('deleteText').textContent = 'GitHub-Token von diesem Gerät entfernen? (Daten auf GitHub bleiben erhalten)';
-    openModal('deleteModal');
+    });
 }
 
 // ---------- Start ----------

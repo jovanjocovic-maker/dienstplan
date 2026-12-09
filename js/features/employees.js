@@ -61,13 +61,22 @@ function renameEmployeeEverywhere(oldName, newName) {
     for (const r of data.permanentRules) {
         if (r.employee === oldName) r.employee = newName;
     }
-    const plan = data.currentPlan;
-    if (plan) {
+    const renameInPlan = plan => {
+        if (!plan) return;
         for (const key of Object.keys(plan)) {
             if (plan[key] === oldName) plan[key] = newName;
             const m = key.match(/^(\d+)_(AZV|Urlaub)_(.+)$/);
             if (m && m[3] === oldName) { plan[`${m[1]}_${m[2]}_${newName}`] = plan[key]; delete plan[key]; }
         }
+    };
+    const renameInStats = st => {
+        if (st && oldName in st) { st[newName] = st[oldName]; delete st[oldName]; }
+    };
+    renameInPlan(data.currentPlan);
+    renameInStats(data.currentStats);
+    for (const e of Object.values(data.plans || {})) {
+        if (e.plan !== data.currentPlan) renameInPlan(e.plan);
+        if (e.stats !== data.currentStats) renameInStats(e.stats);
     }
 }
 
@@ -76,9 +85,7 @@ function deleteEmployee(i) {
     const e = data.employees[i];
     if (!e) return;
     const name = e.name;
-    deleteCallback = () => { data.employees = data.employees.filter(x => x.name !== name); data.permanentRules = data.permanentRules.filter(r => r.employee !== name); saveData(); renderAll(); };
-    document.getElementById('deleteText').textContent = `"${name}" wirklich löschen?`;
-    openModal('deleteModal');
+    askConfirm('Löschen?', `"${name}" wirklich löschen?`, 'Löschen', () => { data.employees = data.employees.filter(x => x.name !== name); data.permanentRules = data.permanentRules.filter(r => r.employee !== name); saveData(); renderAll(); });
 }
 
 function confirmDelete() { if (deleteCallback) deleteCallback(); deleteCallback = null; closeModal('deleteModal'); }

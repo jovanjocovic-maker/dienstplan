@@ -6,6 +6,7 @@ const STORAGE_KEY = 'dienstplaner_v15';
 let storageWarned = false;
 
 function saveData() {
+    if (typeof storeCurrentPlan === 'function') storeCurrentPlan();
     data.savedAt = Date.now();
     saveLocalOnly();
     if (typeof scheduleDataFileWrite === 'function') scheduleDataFileWrite();
@@ -60,7 +61,8 @@ function importBackup(e) {
     reader.onload = function(e) {
         try {
             const imported = JSON.parse(e.target.result);
-            data = {...data, ...imported};
+            data = {...data, ...imported, plans: imported.plans};
+            normalizeLoadedPlans();
             saveData();
             renderAll();
             showToast('Backup erfolgreich geladen!', 'success');

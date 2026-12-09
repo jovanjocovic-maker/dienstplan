@@ -91,7 +91,8 @@ function scheduleDataFileWrite() {
 function applyLoadedData(loaded) {
     if (!loaded) return;
     if (loaded.employees) data.employees = loaded.employees;
-    data = { ...data, ...loaded };
+    data = { ...data, ...loaded, plans: loaded.plans };
+    normalizeLoadedPlans();
     saveLocalOnly();
     updateMonthLabel();
     renderAll();

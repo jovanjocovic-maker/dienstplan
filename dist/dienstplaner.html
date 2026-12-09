@@ -341,11 +341,11 @@ main { padding: 16px; max-width: 1200px; margin: 0 auto; }
 
     <div class="modal-overlay" id="deleteModal">
         <div class="modal">
-            <div class="modal-title">Löschen?</div>
+            <div class="modal-title" id="deleteTitle">Löschen?</div>
             <p id="deleteText"></p>
             <div class="modal-actions">
                 <button class="btn btn-secondary" onclick="closeModal('deleteModal')">Abbrechen</button>
-                <button class="btn btn-danger" onclick="confirmDelete()">Löschen</button>
+                <button class="btn btn-danger" id="deleteBtn" onclick="confirmDelete()">Löschen</button>
             </div>
         </div>
     </div>
@@ -409,6 +409,48 @@ let selectedRuleWeekdays = new Set();
 let selectedRuleShifts = new Set();
 </script>
     <script>
+// Pläne pro Monat
+// Jeder Kalendermonat behält seinen eigenen Plan (data.plans["2026-12"]).
+// data.currentPlan / data.currentStats zeigen immer den Plan des gewählten Monats.
+
+function monthKey(y = data.currentYear, m = data.currentMonth) {
+    return `${y}-${String(m).padStart(2, '0')}`;
+}
+
+// Aktuellen Plan in data.plans übernehmen (wird von saveData aufgerufen)
+function storeCurrentPlan() {
+    if (!data.plans) data.plans = {};
+    const k = monthKey();
+    if (data.currentPlan) data.plans[k] = { plan: data.currentPlan, stats: data.currentStats };
+    else delete data.plans[k];
+}
+
+// Plan des gewählten Monats laden
+function loadCurrentPlan() {
+    const e = (data.plans || {})[monthKey()];
+    data.currentPlan = e ? e.plan : null;
+    data.currentStats = e ? e.stats : null;
+}
+
+// Ältere Daten (nur ein Plan) übernehmen
+function migratePlans() {
+    if (!data.plans) {
+        data.plans = {};
+        if (data.currentPlan) storeCurrentPlan();
+    }
+}
+
+// Nach dem Laden fremder Daten (Backup, Datei, GitHub): Pläne vereinheitlichen
+function normalizeLoadedPlans() {
+    migratePlans();
+    loadCurrentPlan();
+}
+
+function hasPlanForCurrentMonth() {
+    return !!(data.plans && data.plans[monthKey()]);
+}
+</script>
+    <script>
 // Speichern im Browser (localStorage) + Backup/Wiederherstellung (JSON)
 //
 // WICHTIG: Der Schlüssel 'dienstplaner_v15' darf NICHT geändert werden,
@@ -417,6 +459,7 @@ const STORAGE_KEY = 'dienstplaner_v15';
 let storageWarned = false;
 
 function saveData() {
+    if (typeof storeCurrentPlan === 'function') storeCurrentPlan();
     data.savedAt = Date.now();
     saveLocalOnly();
     if (typeof scheduleDataFileWrite === 'function') scheduleDataFileWrite();
@@ -471,7 +514,8 @@ function importBackup(e) {
     reader.onload = function(e) {
         try {
             const imported = JSON.parse(e.target.result);
-            data = {...data, ...imported};
+            data = {...data, ...imported, plans: imported.plans};
+            normalizeLoadedPlans();
             saveData();
             renderAll();
             showToast('Backup erfolgreich geladen!', 'success');
@@ -577,7 +621,8 @@ function scheduleDataFileWrite() {
 function applyLoadedData(loaded) {
     if (!loaded) return;
     if (loaded.employees) data.employees = loaded.employees;
-    data = { ...data, ...loaded };
+    data = { ...data, ...loaded, plans: loaded.plans };
+    normalizeLoadedPlans();
     saveLocalOnly();
     updateMonthLabel();
     renderAll();
@@ -848,12 +893,19 @@ function ghCollectNames() {
     for (const e of data.employees || []) add(e.name);
     for (const w of Object.values(data.wishes || {})) for (const n of Object.keys(w || {})) add(n);
     for (const r of data.permanentRules || []) add(r.employee);
-    for (const [k, v] of Object.entries(data.currentPlan || {})) {
-        const m = k.match(PLAN_PERSON_KEY);
-        if (m) add(m[3]);
-        if (typeof v === 'string') add(v);
-    }
+    const addPlan = plan => {
+        for (const [k, v] of Object.entries(plan || {})) {
+            const m = k.match(PLAN_PERSON_KEY);
+            if (m) add(m[3]);
+            if (typeof v === 'string') add(v);
+        }
+    };
+    addPlan(data.currentPlan);
     for (const n of Object.keys(data.currentStats || {})) add(n);
+    for (const e of Object.values(data.plans || {})) {
+        addPlan(e.plan);
+        for (const n of Object.keys(e.stats || {})) add(n);
+    }
     return all;
 }
 
@@ -863,12 +915,19 @@ function ghFindPlainNames(p) {
     for (const e of p.employees || []) if ('name' in e || !ok(e.id)) bad.push('employee');
     for (const w of Object.values(p.wishes || {})) for (const n of Object.keys(w || {})) if (!ok(n)) bad.push('wish');
     for (const r of p.permanentRules || []) if (!ok(r.employee)) bad.push('rule');
-    for (const [k, v] of Object.entries(p.currentPlan || {})) {
-        const m = k.match(PLAN_PERSON_KEY);
-        if (m && !ok(m[3])) bad.push('planKey');
-        if (typeof v === 'string' && !ok(v)) bad.push('plan');
-    }
+    const checkPlan = plan => {
+        for (const [k, v] of Object.entries(plan || {})) {
+            const m = k.match(PLAN_PERSON_KEY);
+            if (m && !ok(m[3])) bad.push('planKey');
+            if (typeof v === 'string' && !ok(v)) bad.push('plan');
+        }
+    };
+    checkPlan(p.currentPlan);
     for (const n of Object.keys(p.currentStats || {})) if (!ok(n)) bad.push('stats');
+    for (const e of Object.values(p.plans || {})) {
+        checkPlan(e.plan);
+        for (const n of Object.keys(e.stats || {})) if (!ok(n)) bad.push('stats');
+    }
     return bad;
 }
 
@@ -912,7 +971,9 @@ async function ghBuildFile() {
         for (const [n, v] of Object.entries(st)) out[id(n)] = v;
         return out;
     };
-    const payload = { ...data, employees, others, wishes, permanentRules, currentPlan: mapPlan(data.currentPlan), currentStats: mapStats(data.currentStats) };
+    const plans = {};
+    for (const [mk, e] of Object.entries(data.plans || {})) plans[mk] = { plan: mapPlan(e.plan), stats: mapStats(e.stats) };
+    const payload = { ...data, employees, others, wishes, permanentRules, plans, currentPlan: mapPlan(data.currentPlan), currentStats: mapStats(data.currentStats) };
 
     // Sicherheitsprüfung: an jeder Stelle, an der eine Person steht, darf nur eine ID (M1, X1 …) stehen
     const bad = ghFindPlainNames(payload);
@@ -965,7 +1026,12 @@ async function ghReadFile(file) {
         return out;
     };
     delete p.others;
-    return { ...p, employees, wishes, permanentRules, currentPlan: mapPlan(p.currentPlan), currentStats: mapStats(p.currentStats), savedAt: file.savedAt };
+    let plans;
+    if (p.plans) {
+        plans = {};
+        for (const [mk, e] of Object.entries(p.plans)) plans[mk] = { plan: mapPlan(e.plan), stats: mapStats(e.stats) };
+    }
+    return { ...p, employees, wishes, permanentRules, plans, currentPlan: mapPlan(p.currentPlan), currentStats: mapStats(p.currentStats), savedAt: file.savedAt };
 }
 
 // ---------- Hochladen ----------
@@ -1040,7 +1106,8 @@ async function unlockGitHub() {
             const linked = data.ghLinked === ghRepoId();
             if (!linked || (remote.savedAt || 0) >= (data.savedAt || 0)) {
                 if (remote.employees) data.employees = remote.employees;
-                data = { ...data, ...remote, ghLinked: ghRepoId() };
+                data = { ...data, ...remote, plans: remote.plans, ghLinked: ghRepoId() };
+                normalizeLoadedPlans();
                 saveLocalOnly();
                 updateMonthLabel();
                 renderAll();
@@ -1083,14 +1150,12 @@ function connectGitHub() {
 }
 
 function removeGitHubToken() {
-    deleteCallback = () => {
+    askConfirm('Token entfernen?', 'GitHub-Token von diesem Gerät entfernen? (Daten auf GitHub bleiben erhalten)', 'Entfernen', () => {
         try { localStorage.removeItem(GH_SETTINGS_KEY); } catch (e) {}
         ghSettings = null; ghKey = null; ghSha = null; ghState = 'off';
         renderGitHubStatus();
         showToast('Token entfernt', 'success');
-    };
-    document.getElementById('deleteText').textContent = 'GitHub-Token von diesem Gerät entfernen? (Daten auf GitHub bleiben erhalten)';
-    openModal('deleteModal');
+    });
 }
 
 // ---------- Start ----------
@@ -1228,11 +1293,21 @@ function updateMonthLabel() { document.getElementById('monthLabel').textContent 
 
 
 function changeMonth(delta) {
+    storeCurrentPlan();                 // Plan des alten Monats behalten
     data.currentMonth += delta;
     if (data.currentMonth > 12) { data.currentMonth = 1; data.currentYear++; }
     if (data.currentMonth < 1) { data.currentMonth = 12; data.currentYear--; }
-    data.currentPlan = null; data.currentStats = null;
+    loadCurrentPlan();                  // Plan des neuen Monats laden (falls vorhanden)
     saveData(); updateMonthLabel(); renderAll();
+}
+
+// Bestätigungsdialog (Titel, Text, Button-Beschriftung, Aktion)
+function askConfirm(title, text, buttonLabel, callback) {
+    document.getElementById('deleteTitle').textContent = title;
+    document.getElementById('deleteText').textContent = text;
+    document.getElementById('deleteBtn').textContent = buttonLabel;
+    deleteCallback = callback;
+    openModal('deleteModal');
 }
 
 function showPage(pageId, btn) {
@@ -1308,13 +1383,22 @@ function renameEmployeeEverywhere(oldName, newName) {
     for (const r of data.permanentRules) {
         if (r.employee === oldName) r.employee = newName;
     }
-    const plan = data.currentPlan;
-    if (plan) {
+    const renameInPlan = plan => {
+        if (!plan) return;
         for (const key of Object.keys(plan)) {
             if (plan[key] === oldName) plan[key] = newName;
             const m = key.match(/^(\d+)_(AZV|Urlaub)_(.+)$/);
             if (m && m[3] === oldName) { plan[`${m[1]}_${m[2]}_${newName}`] = plan[key]; delete plan[key]; }
         }
+    };
+    const renameInStats = st => {
+        if (st && oldName in st) { st[newName] = st[oldName]; delete st[oldName]; }
+    };
+    renameInPlan(data.currentPlan);
+    renameInStats(data.currentStats);
+    for (const e of Object.values(data.plans || {})) {
+        if (e.plan !== data.currentPlan) renameInPlan(e.plan);
+        if (e.stats !== data.currentStats) renameInStats(e.stats);
     }
 }
 
@@ -1323,9 +1407,7 @@ function deleteEmployee(i) {
     const e = data.employees[i];
     if (!e) return;
     const name = e.name;
-    deleteCallback = () => { data.employees = data.employees.filter(x => x.name !== name); data.permanentRules = data.permanentRules.filter(r => r.employee !== name); saveData(); renderAll(); };
-    document.getElementById('deleteText').textContent = `"${name}" wirklich löschen?`;
-    openModal('deleteModal');
+    askConfirm('Löschen?', `"${name}" wirklich löschen?`, 'Löschen', () => { data.employees = data.employees.filter(x => x.name !== name); data.permanentRules = data.permanentRules.filter(r => r.employee !== name); saveData(); renderAll(); });
 }
 
 function confirmDelete() { if (deleteCallback) deleteCallback(); deleteCallback = null; closeModal('deleteModal'); }
@@ -1489,6 +1571,14 @@ function deleteRule(i) { data.permanentRules.splice(i, 1); saveData(); renderRul
 // ==========================================
 
 function generatePlan() {
+    if (data.currentPlan) {
+        askConfirm('Plan neu erstellen?', `Für ${MONTHS[data.currentMonth - 1]} ${data.currentYear} gibt es schon einen Plan. Neu generieren? Manuelle Änderungen gehen verloren.`, 'Neu generieren', runGeneratePlan);
+        return;
+    }
+    runGeneratePlan();
+}
+
+function runGeneratePlan() {
     showToast('Generiere...');
     setTimeout(() => {
         let best = null;
@@ -2141,13 +2231,15 @@ function init() {
         if(parsed.employees) data.employees = parsed.employees; 
         data = { ...data, ...parsed };
     }
+    migratePlans();
+    loadCurrentPlan();
     updateMonthLabel();
     renderAll();
     initDataFile();
     initGitHub();
 }
 
-function renderAll() { renderEmployees(); renderPlan(); }
+function renderAll() { migratePlans(); renderEmployees(); renderPlan(); }
 document.addEventListener('DOMContentLoaded', init);
 </script>
 </body>
