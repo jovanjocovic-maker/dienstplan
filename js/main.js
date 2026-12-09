@@ -11,6 +11,7 @@ function init() {
     updateMonthLabel();
     renderAll();
     initDataFile();
+    initGitHub();
 }
 
 function renderAll() { renderEmployees(); renderPlan(); }

@@ -219,6 +219,8 @@ function renderDataFileStatus() {
                 <button class="btn btn-secondary" style="flex:1;" onclick="openDataFile()">📂 Vorhandene öffnen</button>
             </div>`;
     }
+    // Wenn GitHub-Speicher eingerichtet ist, zeigt der Kopfbereich dessen Status
+    if (typeof ghConfigured === 'function' && ghConfigured()) barHtml = '';
     bar.innerHTML = barHtml;
     card.innerHTML = cardHtml;
 }

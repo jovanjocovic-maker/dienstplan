@@ -6,7 +6,8 @@ Plan dežurstava za anesteziju (FA/AA, Früh/Spät/Nacht, vikend, AZV, Saal-noć
 
 | Gde | Koji fajl |
 |---|---|
-| Računar, NAS, GitHub Pages | `index.html` (učitava fajlove iz `css/` i `js/`) |
+| GitHub Pages: https://jovanjocovic-maker.github.io/dienstplan/ | `index.html` |
+| Računar, NAS | `index.html` (učitava fajlove iz `css/` i `js/`) |
 | iPad / iPhone (iz aplikacije Fajlovi) | `dist/dienstplaner.html` – sve u jednom fajlu |
 
 Posle svake izmene u `css/` ili `js/` napravi novi jedan-fajl:
@@ -25,6 +26,8 @@ js/core/                   Osnova – koriste je svi ostali delovi
   config.js                Tipovi smena (sati, oznake), meseci, dani
   state.js                 Podaci aplikacije (zaposleni, želje, pravila, plan)
   storage.js               Čuvanje u browseru + Backup/Restore (JSON)
+  crypto.js                Šifrovanje (AES-256-GCM, ključ iz lozinke – PBKDF2)
+  github-sync.js           Čuvanje na GitHub-u (privatni repo), imena šifrovana
   datafile.js              Automatsko čuvanje u JSON fajl (Edge/Chrome), npr. na mrežnom disku
   holidays.js              Praznici (samo Sachsen)
   dates.js                 Pomoćne funkcije za datume (vikend, dan u nedelji)
@@ -70,3 +73,4 @@ tools/build.py             Pravi dist/dienstplaner.html
 - **v15.5** – „Datendatei“: svi podaci se automatski čuvaju u `Dienstplan_Daten.json` (npr. lični folder na mrežnom disku na poslu). Posle restarta browsera jedan klik „Weiter mit …“. Novije podatke (fajl ili browser) uvek pobeđuju.
 - **v15.6** – skraćenice (Kürzel) – povučeno u v15.7.
 - **v15.7** – bez skraćenica; svuda prava imena. Primer-tim u kodu bez pravih imena. (Anonimizacija za GitHub ide preko šifrovanja u sledećem koraku.)
+- **v15.8** – GitHub-Speicher: podaci u privatnom repou `dienstplan-daten` (`daten.json`). Imena zamenjena sa M1, M2… i šifrovana lozinkom. Lozinka se nigde ne čuva. Token se čuva u browseru. Automatsko snimanje posle svake izmene.

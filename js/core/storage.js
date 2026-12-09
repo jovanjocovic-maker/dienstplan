@@ -9,6 +9,7 @@ function saveData() {
     data.savedAt = Date.now();
     saveLocalOnly();
     if (typeof scheduleDataFileWrite === 'function') scheduleDataFileWrite();
+    if (typeof scheduleGitHubSync === 'function') scheduleGitHubSync();
 }
 
 // Nur in den Browser schreiben (ohne Datendatei)

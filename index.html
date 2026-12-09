@@ -15,7 +15,7 @@
     <header class="header">
         <div class="header-top">
             <h1>📋 Dienstplaner</h1>
-            <div id="dataFileBar" class="datafile-bar"></div>
+            <div class="datafile-bar"><span id="ghBar"></span><span id="dataFileBar"></span></div>
         </div>
         <div class="header-controls">
             <div class="month-nav">
@@ -49,6 +49,11 @@
         </div>
 
         <div id="page-employees" class="page">
+            <div class="card">
+                <div class="card-title">☁️ GitHub-Speicher (verschlüsselt)</div>
+                <div id="ghCard"></div>
+            </div>
+
             <div class="card">
                 <div class="card-title">💾 Datendatei (automatisch speichern)</div>
                 <div id="dataFileCard"></div>
@@ -167,6 +172,19 @@
         </div>
     </div>
 
+    <div class="modal-overlay" id="ghUnlockModal">
+        <div class="modal">
+            <div class="modal-title">🔐 GitHub-Speicher</div>
+            <p id="ghUnlockInfo" style="color:var(--text-muted);margin-bottom:16px"></p>
+            <div class="form-group"><label class="form-label">Passwort</label><input type="password" class="form-input" id="ghPassword" autocomplete="current-password" onkeydown="if(event.key==='Enter')unlockGitHub()"></div>
+            <div class="form-group" id="ghPassword2Group" style="display:none"><label class="form-label">Passwort wiederholen</label><input type="password" class="form-input" id="ghPassword2" autocomplete="new-password" onkeydown="if(event.key==='Enter')unlockGitHub()"></div>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" onclick="closeModal('ghUnlockModal')">Später</button>
+                <button class="btn btn-primary" style="width:auto" id="ghUnlockBtn" onclick="unlockGitHub()">🔓 Entsperren</button>
+            </div>
+        </div>
+    </div>
+
     <div class="modal-overlay" id="deleteModal">
         <div class="modal">
             <div class="modal-title">Löschen?</div>
@@ -183,6 +201,8 @@
     <script src="js/core/state.js"></script>
     <script src="js/core/storage.js"></script>
     <script src="js/core/datafile.js"></script>
+    <script src="js/core/crypto.js"></script>
+    <script src="js/core/github-sync.js"></script>
     <script src="js/core/holidays.js"></script>
     <script src="js/core/dates.js"></script>
     <script src="js/ui/ui.js"></script>
