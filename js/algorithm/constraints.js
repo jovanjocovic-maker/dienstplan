@@ -1,0 +1,61 @@
+// Pravila za dodelu: canWork, oporavak posle nocne, dodela smene
+function hasAnyAssignment(plan, emp, d) {
+    for (const s of Object.keys(SHIFT_TYPES)) { if (plan[`${d}_${s}`] === emp) return true; }
+    if (plan[`${d}_AZV_${emp}`]) return true;
+    if (plan[`${d}_Urlaub_${emp}`]) return true;
+    return false;
+}
+
+function canWork(emp, d, shift, plan, mustAZV, canSpaetOrAZV, holidays) {
+    const dk = `${data.currentYear}-${data.currentMonth}-${d}`;
+    const wish = data.wishes[dk]?.[emp] || '';
+    
+    if (wish === 'Urlaub' || wish === 'FREI') return false;
+    if (wish.includes('KEIN_Frueh') && (shift === 'Frueh' || shift === 'WE_Tag')) return false;
+    if (wish.includes('KEIN_Spaet') && shift === 'Spaet') return false;
+    if (wish.includes('KEIN_Nacht') && (shift === 'Nacht' || shift === 'WE_Nacht')) return false;
+    if (wish.includes('KEIN_WE') && (shift === 'WE_Tag' || shift === 'WE_Nacht')) return false;
+    
+    const wd = getWeekday(d);
+    const rules = data.permanentRules.filter(r => r.employee === emp && r.weekdays.includes(wd));
+    if (rules.length > 0) {
+        const typeMap = { 'F': 'Frueh', 'S': 'Spaet', 'N': 'Nacht' };
+        const shiftType = typeMap[SHIFT_TYPES[shift].type] || '';
+        if (!rules.some(r => r.allowedShifts.includes(shiftType))) return false;
+    }
+    
+    if (mustAZV[emp]?.has(d) && shift !== 'Nacht' && shift !== 'WE_Nacht') return false;
+    if (canSpaetOrAZV[emp]?.has(d) && shift !== 'Spaet') return false;
+    if (hasAnyAssignment(plan, emp, d)) return false;
+    if (d > 1 && plan[`${d-1}_Spaet`] === emp && (shift === 'Frueh' || shift === 'WE_Tag')) return false;
+    
+    return true;
+}
+
+function markRecovery(emp, lastNightDay, totalDays, mustAZV, canSpaetOrAZV) {
+    if (lastNightDay + 1 <= totalDays) mustAZV[emp].add(lastNightDay + 1);
+    if (lastNightDay + 2 <= totalDays) canSpaetOrAZV[emp].add(lastNightDay + 2);
+}
+
+function assignShift(plan, stats, emp, d, shift, holidays) {
+    plan[`${d}_${shift}`] = emp;
+    const si = SHIFT_TYPES[shift];
+    stats[emp].actual += si.hours;
+    if (si.type === 'F') stats[emp].early++;
+    if (si.type === 'S') stats[emp].late++;
+    if (si.type === 'N') stats[emp].night++;
+    if (si.isWeekend || isWEorHoliday(d, holidays)) stats[emp].weekend++;
+}
+
+function buildNightSequences(days, holidays, plan) {
+    const seqs = [];
+    let cur = null;
+    for (let d = 1; d <= days; d++) {
+        const isWE = isWEorHoliday(d, holidays);
+        if (cur && cur.isWE !== isWE) { seqs.push(cur); cur = null; }
+        if (!cur) cur = { days: [d], isWE };
+        else cur.days.push(d);
+    }
+    if (cur) seqs.push(cur);
+    return seqs;
+}

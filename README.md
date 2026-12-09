@@ -1,0 +1,65 @@
+# Jovans Dienstplaner
+
+Plan dežurstava za anesteziju (FA/AA, Früh/Spät/Nacht, vikend, AZV, Saal-noći).
+
+## Kako se otvara
+
+| Gde | Koji fajl |
+|---|---|
+| Računar, NAS, GitHub Pages | `index.html` (učitava fajlove iz `css/` i `js/`) |
+| iPad / iPhone (iz aplikacije Fajlovi) | `dist/dienstplaner.html` – sve u jednom fajlu |
+
+Posle svake izmene u `css/` ili `js/` napravi novi jedan-fajl:
+
+```
+python3 tools/build.py
+```
+
+## Gde je šta
+
+```
+index.html                 HTML struktura (kartice, forme, modali)
+css/style.css              Izgled (boje, raspored)
+
+js/core/                   Osnova – koriste je svi ostali delovi
+  config.js                Tipovi smena (sati, oznake), meseci, dani
+  state.js                 Podaci aplikacije (zaposleni, želje, pravila, plan)
+  storage.js               Čuvanje u browseru + Backup/Restore (JSON)
+  holidays.js              Praznici
+  dates.js                 Pomoćne funkcije za datume (vikend, dan u nedelji)
+
+js/ui/ui.js                Toast poruke, prozori, promena meseca i kartica
+
+js/features/               Kartice aplikacije
+  employees.js             Team: dodavanje/brisanje zaposlenih
+  saal.js                  Saalanästhesist noćne smene
+  wishes.js                Wünsche: želje (Urlaub, FREI, KEIN_…)
+  rules.js                 Regeln: trajna pravila po danu u nedelji
+
+js/algorithm/              Algoritam za pravljenje plana
+  generate.js              150 simulacija, bira najbolju
+  simulate.js              Jedna simulacija: faze 0–8 + bodovanje
+  constraints.js           Ko sme da radi kada (canWork), odmor posle noćne
+
+js/plan/                   Prikaz i ručna izmena plana
+  render.js                Tabela plana + statistika
+  edit.js                  Klik na ćeliju → promena smene
+  stats.js                 Ponovno računanje statistike
+
+js/export/excel.js         Excel export
+
+js/main.js                 Start aplikacije
+
+tools/build.py             Pravi dist/dienstplaner.html
+```
+
+## Pravila za izmene
+
+- Jedna izmena = jedan fajl (ili što manje fajlova).
+- Redosled `<script>` tagova u `index.html` je bitan: core → ui → features → algorithm → plan → export → main.
+- Podaci u browseru se čuvaju pod ključem `dienstplaner_v15` – ne menjati bez migracije, inače se gube sačuvani podaci.
+
+## Verzije
+
+- **v15** – original, jedan fajl (commit `f2a7238`)
+- **v15.1** – isti kod, samo raspoređen u foldere. Ponašanje identično.

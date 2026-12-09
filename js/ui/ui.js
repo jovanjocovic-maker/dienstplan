@@ -1,0 +1,23 @@
+// UI osnove: toast, modal, navigacija meseci i kartica
+function showToast(msg, type = '') { const t = document.getElementById('toast'); t.textContent = msg; t.className = 'toast show ' + type; setTimeout(() => t.classList.remove('show'), 3000); }
+function openModal(id) { document.getElementById(id).classList.add('active'); }
+function closeModal(id) { document.getElementById(id).classList.remove('active'); }
+function updateMonthLabel() { document.getElementById('monthLabel').textContent = `${MONTHS[data.currentMonth - 1].substring(0,3)} ${data.currentYear}`; }
+
+
+function changeMonth(delta) {
+    data.currentMonth += delta;
+    if (data.currentMonth > 12) { data.currentMonth = 1; data.currentYear++; }
+    if (data.currentMonth < 1) { data.currentMonth = 12; data.currentYear--; }
+    data.currentPlan = null; data.currentStats = null;
+    saveData(); updateMonthLabel(); renderAll();
+}
+
+function showPage(pageId, btn) {
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.getElementById('page-' + pageId).classList.add('active');
+    if (btn) btn.classList.add('active');
+    if (pageId === 'wishes') { loadSaalDays(); renderWishes(); }
+    if (pageId === 'rules') renderRules();
+}
