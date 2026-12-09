@@ -1,4 +1,4 @@
-// Pravila za dodelu: canWork, oporavak posle nocne, dodela smene
+// Zuteilungsregeln: canWork, Erholung nach Nachtdienst, Schicht zuweisen
 function hasAnyAssignment(plan, emp, d) {
     for (const s of Object.keys(SHIFT_TYPES)) { if (plan[`${d}_${s}`] === emp) return true; }
     if (plan[`${d}_AZV_${emp}`]) return true;

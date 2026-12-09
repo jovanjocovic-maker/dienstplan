@@ -1,4 +1,4 @@
-// Pomocne funkcije za datume
+// Hilfsfunktionen für Datumsangaben
 function getDaysInMonth(y, m) { return new Date(y, m, 0).getDate(); }
 function isWEorHoliday(d, holidays) {
     const dt = new Date(data.currentYear, data.currentMonth - 1, d);

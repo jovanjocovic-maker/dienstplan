@@ -199,12 +199,12 @@ main { padding: 16px; max-width: 1200px; margin: 0 auto; }
 
         <div id="page-employees" class="page">
             <div class="card">
-                <div class="card-title">💾 Backup & Podešavanja (iOS/iPad)</div>
-                <div class="info-box">Spasi svoje kolege i konfiguraciju u fajl. Odlično za prenos na drugi uređaj.</div>
+                <div class="card-title">💾 Datensicherung (iOS/iPad)</div>
+                <div class="info-box">Team und Einstellungen in eine Datei sichern – ideal für die Übertragung auf ein anderes Gerät.</div>
                 <div class="btn-grid" style="display:flex; gap:10px;">
-                    <button class="btn btn-secondary" style="flex:1;" onclick="exportBackup()">📥 Skini Backup</button>
+                    <button class="btn btn-secondary" style="flex:1;" onclick="exportBackup()">📥 Backup herunterladen</button>
                     <input type="file" id="importFile" style="display:none" accept=".json" onchange="importBackup(event)">
-                    <button class="btn btn-secondary" style="flex:1;" onclick="document.getElementById('importFile').click()">📤 Učitaj Backup</button>
+                    <button class="btn btn-secondary" style="flex:1;" onclick="document.getElementById('importFile').click()">📤 Backup laden</button>
                 </div>
             </div>
 
@@ -227,7 +227,7 @@ main { padding: 16px; max-width: 1200px; margin: 0 auto; }
         <div id="page-wishes" class="page">
             <div class="card">
                 <div class="card-title">🏥 Saalanästhesist Nachtdienste</div>
-                <div class="info-box">Klicke auf Tage wo der Saalanästhesist Nachtdienst hat</div>
+                <div class="info-box">Tippe auf die Tage, an denen der Saalanästhesist Nachtdienst hat</div>
                 <div id="saalCalendar" class="calendar-grid"></div>
                 <button class="btn btn-primary" style="margin-top:12px" onclick="saveSaalNights()">💾 Saal-Nächte speichern</button>
             </div>
@@ -270,7 +270,7 @@ main { padding: 16px; max-width: 1200px; margin: 0 auto; }
         <div id="page-rules" class="page">
             <div class="card">
                 <div class="card-title">⚙️ Neue Dauerregel</div>
-                <div class="info-box">Dauerregeln gelten jeden Monat automatisch. Z.B. "Montags nur Früh oder FREI"</div>
+                <div class="info-box">Dauerregeln gelten jeden Monat automatisch. Z. B. „Montags nur Früh oder Frei“</div>
                 <div class="form-group"><label class="form-label">Mitarbeiter</label><select class="form-select" id="ruleEmp"></select></div>
                 <div class="form-group"><label class="form-label">Wochentage</label><div id="ruleWeekdays" class="btn-grid"></div></div>
                 <div class="form-group"><label class="form-label">Erlaubte Schichten</label><div id="ruleShifts" class="btn-grid"></div></div>
@@ -305,9 +305,9 @@ main { padding: 16px; max-width: 1200px; margin: 0 auto; }
         </div>
     </div>
 
-    <!-- Redosled je bitan: core -> ui -> features -> algorithm -> plan -> export -> main -->
+    <!-- Reihenfolge ist wichtig: core -> ui -> features -> algorithm -> plan -> export -> main -->
     <script>
-// Konfiguracija: tipovi smena, meseci, dani
+// Konfiguration: Schichttypen, Monate, Wochentage
 // ========== KONFIGURATION ==========
 const SHIFT_TYPES = {
     'Frueh': { hours: 8, type: 'F', label: 'F', requiresFa: true },
@@ -319,9 +319,25 @@ const SHIFT_TYPES = {
 
 const MONTHS = ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
 const DAYS = ['Mo','Di','Mi','Do','Fr','Sa','So'];
+
+// Deutsche Bezeichnungen für interne Schlüssel (die Schlüssel selbst bleiben gleich,
+// damit gespeicherte Daten weiter funktionieren)
+const LABELS = {
+    Frueh: 'Früh', Spaet: 'Spät', Nacht: 'Nacht',
+    WE_Tag: 'WE-Tagdienst', WE_Nacht: 'WE-Nachtdienst',
+    AZV: 'AZV', FREI: 'Frei (AZV)', Urlaub: 'Urlaub',
+    KEIN_Frueh: 'Kein Früh', KEIN_Spaet: 'Kein Spät', KEIN_Nacht: 'Kein Nacht', KEIN_WE: 'Kein Wochenende'
+};
+// Kurzform für den kleinen Wunsch-Kalender
+const LABELS_SHORT = {
+    Frueh: 'Früh', Spaet: 'Spät', Nacht: 'Nacht', FREI: 'Frei', Urlaub: 'Url.',
+    KEIN_Frueh: '¬Früh', KEIN_Spaet: '¬Spät', KEIN_Nacht: '¬Nacht', KEIN_WE: '¬WE'
+};
+function label(key) { return LABELS[key] || key; }
+function labelShort(key) { return LABELS_SHORT[key] || String(key).substring(0, 4); }
 </script>
     <script>
-// Stanje aplikacije (data) i izbori u UI-ju
+// Anwendungsdaten (data) und aktuelle Auswahl in der Oberfläche
 let data = {
     employees: [
         { name: 'Hagen', percent: 100, vacation: 30, role: 'FA' },
@@ -347,7 +363,7 @@ let selectedRuleWeekdays = new Set();
 let selectedRuleShifts = new Set();
 </script>
     <script>
-// Cuvanje u localStorage + Backup/Restore (JSON)
+// Speichern im Browser (localStorage) + Backup/Wiederherstellung (JSON)
 function saveData() { localStorage.setItem('dienstplaner_v15', JSON.stringify(data)); }
 
 // ========== BACKUP / RESTORE ==========
@@ -359,7 +375,7 @@ function exportBackup() {
     a.href = url;
     a.download = `Dienstplan_Backup_${data.currentYear}.json`;
     a.click();
-    showToast('Backup preuzet!', 'success');
+    showToast('Backup heruntergeladen!', 'success');
 }
 
 function importBackup(e) {
@@ -372,18 +388,18 @@ function importBackup(e) {
             data = {...data, ...imported};
             saveData();
             renderAll();
-            showToast('Backup uspešno učitan!', 'success');
+            showToast('Backup erfolgreich geladen!', 'success');
         } catch(err) {
-            showToast('Greška pri učitavanju!', 'error');
+            showToast('Fehler beim Laden der Datei!', 'error');
         }
     };
     reader.readAsText(file);
-    e.target.value = ''; // Reset input
+    e.target.value = ''; // Eingabefeld zurücksetzen
 }
 </script>
     <script>
-// Praznici (Feiertage)
-// ========== FEIERTAGE (Obuhvata celu godinu + prelaze) ==========
+// Feiertage
+// ========== FEIERTAGE (ganzes Jahr + Jahreswechsel) ==========
 function getHolidaysForYear(year) {
     const h = new Map();
     const fmt = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -424,7 +440,7 @@ function getHolidaysForYear(year) {
 
 function getHolidays(year) {
     const holidays = new Map();
-    // Spajamo prethodnu, trenutnu i sledeću godinu zbog sigurnog prelaza decembar/januar
+    // Vorjahr, aktuelles und nächstes Jahr zusammenführen (sicherer Wechsel Dezember/Januar)
     const hPrev = getHolidaysForYear(year - 1);
     const hCurr = getHolidaysForYear(year);
     const hNext = getHolidaysForYear(year + 1);
@@ -437,7 +453,7 @@ function getHolidays(year) {
 }
 </script>
     <script>
-// Pomocne funkcije za datume
+// Hilfsfunktionen für Datumsangaben
 function getDaysInMonth(y, m) { return new Date(y, m, 0).getDate(); }
 function isWEorHoliday(d, holidays) {
     const dt = new Date(data.currentYear, data.currentMonth - 1, d);
@@ -450,7 +466,7 @@ function getWeekday(d) {
 }
 </script>
     <script>
-// UI osnove: toast, modal, navigacija meseci i kartica
+// Oberfläche: Meldungen, Dialoge, Monats- und Reiter-Navigation
 function showToast(msg, type = '') { const t = document.getElementById('toast'); t.textContent = msg; t.className = 'toast show ' + type; setTimeout(() => t.classList.remove('show'), 3000); }
 function openModal(id) { document.getElementById(id).classList.add('active'); }
 function closeModal(id) { document.getElementById(id).classList.remove('active'); }
@@ -475,7 +491,7 @@ function showPage(pageId, btn) {
 }
 </script>
     <script>
-// Kartica Team: zaposleni
+// Reiter Team: Mitarbeiter
 // ========== EMPLOYEES ==========
 function addEmployee() {
     const name = document.getElementById('empName').value.trim();
@@ -499,7 +515,7 @@ function renderEmployees() {
 }
 </script>
     <script>
-// Saalanaesthesist nocne smene
+// Nachtdienste des Saalanästhesisten
 // ========== SAAL NIGHTS ==========
 function loadSaalDays() {
     selectedSaalDays.clear();
@@ -554,7 +570,7 @@ function saveSaalNights() {
 }
 </script>
     <script>
-// Kartica Wuensche: zelje
+// Reiter Wünsche
 // ========== WISHES ==========
 function renderWishes() {
     const sel = document.getElementById('wishEmp');
@@ -590,7 +606,7 @@ function renderWishCalendar() {
         if (sel) cls += ' selected';
         if (wish) cls += ' has-wish';
         
-        html += `<div class="${cls}" onclick="toggleWishDay(${d})"><span class="day-number">${d}</span>${wish ? `<span class="wish-indicator">${wish.substring(0,4)}</span>` : ''}</div>`;
+        html += `<div class="${cls}" onclick="toggleWishDay(${d})"><span class="day-number">${d}</span>${wish ? `<span class="wish-indicator">${labelShort(wish)}</span>` : ''}</div>`;
     }
     document.getElementById('wishCalendar').innerHTML = html;
 }
@@ -610,13 +626,13 @@ function renderWishList() {
     let wishes = [];
     for (let d = 1; d <= days; d++) { const dk = `${data.currentYear}-${data.currentMonth}-${d}`; for (const [emp, w] of Object.entries(data.wishes[dk] || {})) wishes.push({ d, emp, w, dk }); }
     document.getElementById('wishList').innerHTML = wishes.length === 0 ? '<div style="text-align:center;color:var(--text-muted)">Keine Wünsche</div>' :
-        wishes.map(x => `<div class="rule-item"><div><div class="rule-name">${x.emp}</div><div class="rule-details">${x.d}. ${MONTHS[data.currentMonth-1]}: ${x.w}</div></div><button class="btn-icon danger" onclick="deleteWish('${x.dk}','${x.emp}')">✕</button></div>`).join('');
+        wishes.map(x => `<div class="rule-item"><div><div class="rule-name">${x.emp}</div><div class="rule-details">${x.d}. ${MONTHS[data.currentMonth-1]}: ${label(x.w)}</div></div><button class="btn-icon danger" onclick="deleteWish('${x.dk}','${x.emp}')">✕</button></div>`).join('');
 }
 
 function deleteWish(dk, emp) { if (data.wishes[dk]) { delete data.wishes[dk][emp]; if (Object.keys(data.wishes[dk]).length === 0) delete data.wishes[dk]; } saveData(); renderWishes(); }
 </script>
     <script>
-// Kartica Regeln: trajna pravila
+// Reiter Regeln: Dauerregeln
 // ========== RULES ==========
 function renderRules() {
     const sel = document.getElementById('ruleEmp');
@@ -624,7 +640,7 @@ function renderRules() {
     sel.innerHTML = data.employees.filter(e => e.percent > 0).map(e => `<option value="${e.name}">${e.name}</option>`).join('');
     if (cv && data.employees.some(e => e.name === cv)) sel.value = cv;
     document.getElementById('ruleWeekdays').innerHTML = DAYS.map((n, i) => `<button class="toggle-btn ${selectedRuleWeekdays.has(i) ? 'active' : ''}" onclick="toggleRuleWeekday(${i})">${n}</button>`).join('');
-    document.getElementById('ruleShifts').innerHTML = ['Frueh', 'Spaet', 'Nacht', 'FREI'].map(s => `<button class="toggle-btn ${selectedRuleShifts.has(s) ? 'active' : ''}" onclick="toggleRuleShift('${s}')">${s}</button>`).join('');
+    document.getElementById('ruleShifts').innerHTML = ['Frueh', 'Spaet', 'Nacht', 'FREI'].map(s => `<button class="toggle-btn ${selectedRuleShifts.has(s) ? 'active' : ''}" onclick="toggleRuleShift('${s}')">${label(s)}</button>`).join('');
     renderRuleList();
 }
 
@@ -639,13 +655,13 @@ function addRule() {
 
 function renderRuleList() {
     document.getElementById('ruleList').innerHTML = data.permanentRules.length === 0 ? '<div style="text-align:center;color:var(--text-muted)">Keine Regeln</div>' :
-        data.permanentRules.map((r, i) => `<div class="rule-item"><div><div class="rule-name">${r.employee}</div><div class="rule-details">${r.weekdays.map(d => DAYS[d]).join(', ')}: ${r.allowedShifts.join(', ')}</div></div><button class="btn-icon danger" onclick="deleteRule(${i})">✕</button></div>`).join('');
+        data.permanentRules.map((r, i) => `<div class="rule-item"><div><div class="rule-name">${r.employee}</div><div class="rule-details">${r.weekdays.map(d => DAYS[d]).join(', ')}: ${r.allowedShifts.map(label).join(', ')}</div></div><button class="btn-icon danger" onclick="deleteRule(${i})">✕</button></div>`).join('');
 }
 
 function deleteRule(i) { data.permanentRules.splice(i, 1); saveData(); renderRules(); }
 </script>
     <script>
-// Pokretanje generisanja (150 simulacija, najbolja pobedjuje)
+// Plan erzeugen (150 Simulationen, die beste gewinnt)
 // ==========================================
 // ========== JOVANS ALGORITHMUS ==========
 // ==========================================
@@ -670,7 +686,7 @@ function generatePlan() {
 }
 </script>
     <script>
-// Jedna simulacija plana: faze 0-8 + bodovanje
+// Eine Simulation des Plans: Phasen 0–8 + Bewertung
 function simulate() {
     const days = getDaysInMonth(data.currentYear, data.currentMonth);
     const holidays = getHolidays(data.currentYear);
@@ -679,7 +695,7 @@ function simulate() {
     const active = data.employees.filter(e => e.percent > 0);
     if (active.length === 0) return null;
     
-    // Init stats
+    // Statistik initialisieren
     for (const e of active) {
         let target = 0;
         for (let d = 1; d <= days; d++) {
@@ -747,7 +763,7 @@ function simulate() {
         }
     }
     
-    // ========== PHASE 3: WÜNSCHE ZA SMENE ==========
+    // ========== PHASE 3: SCHICHTWÜNSCHE ==========
     for (let d = 1; d <= days; d++) {
         const dk = `${data.currentYear}-${data.currentMonth}-${d}`;
         const isWE = isWEorHoliday(d, holidays);
@@ -877,7 +893,7 @@ function simulate() {
         }
     }
     
-    // ========== SCORE & OPTIMIERUNG (Zig-Zag Prevention) ==========
+    // ========== SCORE & OPTIMIERUNG (Zickzack-Vermeidung) ==========
     let score = 0;
     for (let d = 1; d <= days; d++) {
         const isWE = isWEorHoliday(d, holidays);
@@ -889,7 +905,7 @@ function simulate() {
         }
     }
     
-    // Anti Cik-Cak mehanizam
+    // Zickzack-Vermeidung
     for (const e of active) {
         const s = stats[e.name];
         if (s.night < 2) score += (2 - s.night) * 500000;
@@ -897,7 +913,7 @@ function simulate() {
         if (s.late < 2) score += (2 - s.late) * 300000;
         score += Math.pow(s.actual - s.target, 2) * 10;
         
-        // Penal za svaku promenu tipa smene (Frueh <-> Spaet)
+        // Strafpunkte für jeden Wechsel des Schichttyps (Früh <-> Spät)
         let lastShiftType = null;
         let shiftChanges = 0;
         for (let d = 1; d <= days; d++) {
@@ -909,14 +925,14 @@ function simulate() {
             if (currentType && lastShiftType && currentType !== lastShiftType) shiftChanges++;
             if (currentType) lastShiftType = currentType;
         }
-        score += shiftChanges * 25000; // Ogroman penal za skakanje sa smene na smenu
+        score += shiftChanges * 25000; // Hohe Strafe für häufige Schichtwechsel
     }
     
     return { plan, stats, score };
 }
 </script>
     <script>
-// Pravila za dodelu: canWork, oporavak posle nocne, dodela smene
+// Zuteilungsregeln: canWork, Erholung nach Nachtdienst, Schicht zuweisen
 function hasAnyAssignment(plan, emp, d) {
     for (const s of Object.keys(SHIFT_TYPES)) { if (plan[`${d}_${s}`] === emp) return true; }
     if (plan[`${d}_AZV_${emp}`]) return true;
@@ -979,11 +995,11 @@ function buildNightSequences(days, holidays, plan) {
 }
 </script>
     <script>
-// Prikaz plana i statistike
+// Anzeige des Plans und der Statistik
 // ========== RENDER PLAN ==========
 function renderPlan() {
     if (!data.currentPlan) {
-        document.getElementById('planGrid').innerHTML = '<div style="text-align:center;padding:40px;color:var(--text-muted)">Noch kein Plan. Klicke "Generieren".</div>';
+        document.getElementById('planGrid').innerHTML = '<div style="text-align:center;padding:40px;color:var(--text-muted)">Noch kein Plan. Tippe auf „Generieren“.</div>';
         document.getElementById('statsGrid').innerHTML = '';
         document.getElementById('statsTable').innerHTML = '';
         return;
@@ -1049,7 +1065,7 @@ function renderPlan() {
         html += '</tr>';
     }
     
-    // Saalanästhesist row
+    // Zeile Saalanästhesist
     html += '<tr><td>Saalanästhesist</td>';
     for (let d = 1; d <= days; d++) {
         const dk = `${data.currentYear}-${data.currentMonth}-${d}`;
@@ -1075,7 +1091,7 @@ function renderPlan() {
         html += '</tr>';
     }
     
-    html += '<tr><td>Ferien</td>';
+    html += '<tr><td>Feiertage</td>';
     for (let d = 1; d <= days; d++) {
         const iso = `${data.currentYear}-${String(data.currentMonth).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
         const holidayName = holidays.get(iso);
@@ -1100,7 +1116,7 @@ function renderPlan() {
 }
 </script>
     <script>
-// Rucna izmena celije u planu
+// Manuelle Änderung einer Zelle im Plan
 function openEditByEmp(empName, d) {
     const plan = data.currentPlan || {};
     const isWE = isWEorHoliday(d, getHolidays(data.currentYear));
@@ -1120,7 +1136,7 @@ function openEditByEmp(empName, d) {
         else if (plan[`${d}_Nacht`] === empName) currentShift = 'Nacht';
     }
     
-    document.getElementById('editInfo').textContent = currentShift ? `Aktuell: ${currentShift}` : (wish || 'Keine Zuweisung');
+    document.getElementById('editInfo').textContent = currentShift ? `Aktuell: ${label(currentShift)}` : (wish ? `Wunsch: ${label(wish)}` : 'Keine Zuweisung');
     
     let html = '<div style="display:flex;flex-direction:column;gap:8px">';
     if (isWE) {
@@ -1151,7 +1167,7 @@ function assignToEmp(empName, d, shift) {
 }
 </script>
     <script>
-// Ponovno racunanje statistike
+// Statistik neu berechnen
 function recalcStats() {
     if (!data.currentPlan) return;
     const days = getDaysInMonth(data.currentYear, data.currentMonth);
@@ -1189,8 +1205,8 @@ function recalcStats() {
 }
 </script>
     <script>
-// Excel export (SheetJS)
-// ========== PRAVI EXCEL EXPORT (SheetJS) ==========
+// Excel-Export (SheetJS)
+// ========== EXCEL-EXPORT ==========
 function exportExcel() {
     if (!data.currentPlan) { showToast('Kein Plan!', 'error'); return; }
     
@@ -1201,12 +1217,12 @@ function exportExcel() {
     
     const wsData = [];
     
-    // Row 1: Prazno + Brojevi dana
+    // Zeile 1: Tage des Monats
     const headerRow = ['Mitarbeiter / Tag'];
     for (let d = 1; d <= days; d++) headerRow.push(d);
     wsData.push(headerRow);
     
-    // Row 2: Prazno + Imena dana
+    // Zeile 2: Wochentage
     const weekdayRow = [''];
     for (let d = 1; d <= days; d++) {
         const dt = new Date(data.currentYear, data.currentMonth - 1, d);
@@ -1214,7 +1230,7 @@ function exportExcel() {
     }
     wsData.push(weekdayRow);
     
-    // Redovi sa zaposlenima
+    // Zeilen pro Mitarbeiter
     for (const emp of active) {
         const row = [`${emp.name} (${emp.percent}%)`];
         for (let d = 1; d <= days; d++) {
@@ -1251,7 +1267,7 @@ function exportExcel() {
     
     wsData.push(['']);
     
-    // Brojači
+    // Zähler pro Tag
     const counters = [{ code: 'F', label: 'FD' }, { code: 'S', label: 'SD' }, { code: 'N', label: 'ND' }];
     for (const counter of counters) {
         const row = [counter.label];
@@ -1273,33 +1289,33 @@ function exportExcel() {
         wsData.push(row);
     }
     
-    // Praznici
-    const ferienRow = ['Ferien'];
+    // Feiertage
+    const ferienRow = ['Feiertage'];
     for (let d = 1; d <= days; d++) {
         const iso = `${data.currentYear}-${String(data.currentMonth).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
         ferienRow.push(holidays.get(iso) || '');
     }
     wsData.push(ferienRow);
     
-    // Kreiranje radne sveske (Workbook)
+    // Arbeitsmappe erstellen
     const wb = XLSX.utils.book_new();
     const ws = XLSX.utils.aoa_to_sheet(wsData);
     
-    // Dodavanje sveske i čuvanje
+    // Blatt hinzufügen und speichern
     XLSX.utils.book_append_sheet(wb, ws, "Dienstplan");
     XLSX.writeFile(wb, `Dienstplan_${MONTHS[data.currentMonth-1]}_${data.currentYear}.xlsx`);
     
-    showToast('Excel uspešno kreiran!', 'success');
+    showToast('Excel-Datei erstellt!', 'success');
 }
 </script>
     <script>
-// Start aplikacije
+// Start der Anwendung
 // ========== INIT ==========
 function init() {
     const saved = localStorage.getItem('dienstplaner_v15');
     if (saved) {
         const parsed = JSON.parse(saved);
-        // Osigurava da učita sve ljude umesto defaulta
+        // Gespeichertes Team statt Standard-Team laden
         if(parsed.employees) data.employees = parsed.employees; 
         data = { ...data, ...parsed };
     }

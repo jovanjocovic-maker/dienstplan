@@ -1,4 +1,4 @@
-// Jedna simulacija plana: faze 0-8 + bodovanje
+// Eine Simulation des Plans: Phasen 0–8 + Bewertung
 function simulate() {
     const days = getDaysInMonth(data.currentYear, data.currentMonth);
     const holidays = getHolidays(data.currentYear);
@@ -7,7 +7,7 @@ function simulate() {
     const active = data.employees.filter(e => e.percent > 0);
     if (active.length === 0) return null;
     
-    // Init stats
+    // Statistik initialisieren
     for (const e of active) {
         let target = 0;
         for (let d = 1; d <= days; d++) {
@@ -75,7 +75,7 @@ function simulate() {
         }
     }
     
-    // ========== PHASE 3: WÜNSCHE ZA SMENE ==========
+    // ========== PHASE 3: SCHICHTWÜNSCHE ==========
     for (let d = 1; d <= days; d++) {
         const dk = `${data.currentYear}-${data.currentMonth}-${d}`;
         const isWE = isWEorHoliday(d, holidays);
@@ -205,7 +205,7 @@ function simulate() {
         }
     }
     
-    // ========== SCORE & OPTIMIERUNG (Zig-Zag Prevention) ==========
+    // ========== SCORE & OPTIMIERUNG (Zickzack-Vermeidung) ==========
     let score = 0;
     for (let d = 1; d <= days; d++) {
         const isWE = isWEorHoliday(d, holidays);
@@ -217,7 +217,7 @@ function simulate() {
         }
     }
     
-    // Anti Cik-Cak mehanizam
+    // Zickzack-Vermeidung
     for (const e of active) {
         const s = stats[e.name];
         if (s.night < 2) score += (2 - s.night) * 500000;
@@ -225,7 +225,7 @@ function simulate() {
         if (s.late < 2) score += (2 - s.late) * 300000;
         score += Math.pow(s.actual - s.target, 2) * 10;
         
-        // Penal za svaku promenu tipa smene (Frueh <-> Spaet)
+        // Strafpunkte für jeden Wechsel des Schichttyps (Früh <-> Spät)
         let lastShiftType = null;
         let shiftChanges = 0;
         for (let d = 1; d <= days; d++) {
@@ -237,7 +237,7 @@ function simulate() {
             if (currentType && lastShiftType && currentType !== lastShiftType) shiftChanges++;
             if (currentType) lastShiftType = currentType;
         }
-        score += shiftChanges * 25000; // Ogroman penal za skakanje sa smene na smenu
+        score += shiftChanges * 25000; // Hohe Strafe für häufige Schichtwechsel
     }
     
     return { plan, stats, score };

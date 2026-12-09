@@ -1,4 +1,4 @@
-// Saalanaesthesist nocne smene
+// Nachtdienste des Saalanästhesisten
 // ========== SAAL NIGHTS ==========
 function loadSaalDays() {
     selectedSaalDays.clear();

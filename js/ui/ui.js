@@ -1,4 +1,4 @@
-// UI osnove: toast, modal, navigacija meseci i kartica
+// Oberfläche: Meldungen, Dialoge, Monats- und Reiter-Navigation
 function showToast(msg, type = '') { const t = document.getElementById('toast'); t.textContent = msg; t.className = 'toast show ' + type; setTimeout(() => t.classList.remove('show'), 3000); }
 function openModal(id) { document.getElementById(id).classList.add('active'); }
 function closeModal(id) { document.getElementById(id).classList.remove('active'); }

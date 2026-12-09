@@ -1,5 +1,5 @@
-// Praznici (Feiertage)
-// ========== FEIERTAGE (Obuhvata celu godinu + prelaze) ==========
+// Feiertage
+// ========== FEIERTAGE (ganzes Jahr + Jahreswechsel) ==========
 function getHolidaysForYear(year) {
     const h = new Map();
     const fmt = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -40,7 +40,7 @@ function getHolidaysForYear(year) {
 
 function getHolidays(year) {
     const holidays = new Map();
-    // Spajamo prethodnu, trenutnu i sledeću godinu zbog sigurnog prelaza decembar/januar
+    // Vorjahr, aktuelles und nächstes Jahr zusammenführen (sicherer Wechsel Dezember/Januar)
     const hPrev = getHolidaysForYear(year - 1);
     const hCurr = getHolidaysForYear(year);
     const hNext = getHolidaysForYear(year + 1);

@@ -1,4 +1,4 @@
-// Stanje aplikacije (data) i izbori u UI-ju
+// Anwendungsdaten (data) und aktuelle Auswahl in der Oberfläche
 let data = {
     employees: [
         { name: 'Hagen', percent: 100, vacation: 30, role: 'FA' },

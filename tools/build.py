@@ -32,4 +32,4 @@ os.makedirs(os.path.join(ROOT, "dist"), exist_ok=True)
 out = os.path.join(ROOT, "dist", "dienstplaner.html")
 with open(out, "w", encoding="utf-8") as f:
     f.write(html)
-print("Gotovo:", os.path.relpath(out, ROOT))
+print("Fertig:", os.path.relpath(out, ROOT))

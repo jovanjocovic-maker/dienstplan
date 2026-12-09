@@ -1,4 +1,4 @@
-// Ponovno racunanje statistike
+// Statistik neu berechnen
 function recalcStats() {
     if (!data.currentPlan) return;
     const days = getDaysInMonth(data.currentYear, data.currentMonth);

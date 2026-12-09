@@ -1,4 +1,4 @@
-// Rucna izmena celije u planu
+// Manuelle Änderung einer Zelle im Plan
 function openEditByEmp(empName, d) {
     const plan = data.currentPlan || {};
     const isWE = isWEorHoliday(d, getHolidays(data.currentYear));
@@ -18,7 +18,7 @@ function openEditByEmp(empName, d) {
         else if (plan[`${d}_Nacht`] === empName) currentShift = 'Nacht';
     }
     
-    document.getElementById('editInfo').textContent = currentShift ? `Aktuell: ${currentShift}` : (wish || 'Keine Zuweisung');
+    document.getElementById('editInfo').textContent = currentShift ? `Aktuell: ${label(currentShift)}` : (wish ? `Wunsch: ${label(wish)}` : 'Keine Zuweisung');
     
     let html = '<div style="display:flex;flex-direction:column;gap:8px">';
     if (isWE) {

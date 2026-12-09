@@ -1,5 +1,5 @@
-// Excel export (SheetJS)
-// ========== PRAVI EXCEL EXPORT (SheetJS) ==========
+// Excel-Export (SheetJS)
+// ========== EXCEL-EXPORT ==========
 function exportExcel() {
     if (!data.currentPlan) { showToast('Kein Plan!', 'error'); return; }
     
@@ -10,12 +10,12 @@ function exportExcel() {
     
     const wsData = [];
     
-    // Row 1: Prazno + Brojevi dana
+    // Zeile 1: Tage des Monats
     const headerRow = ['Mitarbeiter / Tag'];
     for (let d = 1; d <= days; d++) headerRow.push(d);
     wsData.push(headerRow);
     
-    // Row 2: Prazno + Imena dana
+    // Zeile 2: Wochentage
     const weekdayRow = [''];
     for (let d = 1; d <= days; d++) {
         const dt = new Date(data.currentYear, data.currentMonth - 1, d);
@@ -23,7 +23,7 @@ function exportExcel() {
     }
     wsData.push(weekdayRow);
     
-    // Redovi sa zaposlenima
+    // Zeilen pro Mitarbeiter
     for (const emp of active) {
         const row = [`${emp.name} (${emp.percent}%)`];
         for (let d = 1; d <= days; d++) {
@@ -60,7 +60,7 @@ function exportExcel() {
     
     wsData.push(['']);
     
-    // Brojači
+    // Zähler pro Tag
     const counters = [{ code: 'F', label: 'FD' }, { code: 'S', label: 'SD' }, { code: 'N', label: 'ND' }];
     for (const counter of counters) {
         const row = [counter.label];
@@ -82,21 +82,21 @@ function exportExcel() {
         wsData.push(row);
     }
     
-    // Praznici
-    const ferienRow = ['Ferien'];
+    // Feiertage
+    const ferienRow = ['Feiertage'];
     for (let d = 1; d <= days; d++) {
         const iso = `${data.currentYear}-${String(data.currentMonth).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
         ferienRow.push(holidays.get(iso) || '');
     }
     wsData.push(ferienRow);
     
-    // Kreiranje radne sveske (Workbook)
+    // Arbeitsmappe erstellen
     const wb = XLSX.utils.book_new();
     const ws = XLSX.utils.aoa_to_sheet(wsData);
     
-    // Dodavanje sveske i čuvanje
+    // Blatt hinzufügen und speichern
     XLSX.utils.book_append_sheet(wb, ws, "Dienstplan");
     XLSX.writeFile(wb, `Dienstplan_${MONTHS[data.currentMonth-1]}_${data.currentYear}.xlsx`);
     
-    showToast('Excel uspešno kreiran!', 'success');
+    showToast('Excel-Datei erstellt!', 'success');
 }

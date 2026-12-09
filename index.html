@@ -49,12 +49,12 @@
 
         <div id="page-employees" class="page">
             <div class="card">
-                <div class="card-title">💾 Backup & Podešavanja (iOS/iPad)</div>
-                <div class="info-box">Spasi svoje kolege i konfiguraciju u fajl. Odlično za prenos na drugi uređaj.</div>
+                <div class="card-title">💾 Datensicherung (iOS/iPad)</div>
+                <div class="info-box">Team und Einstellungen in eine Datei sichern – ideal für die Übertragung auf ein anderes Gerät.</div>
                 <div class="btn-grid" style="display:flex; gap:10px;">
-                    <button class="btn btn-secondary" style="flex:1;" onclick="exportBackup()">📥 Skini Backup</button>
+                    <button class="btn btn-secondary" style="flex:1;" onclick="exportBackup()">📥 Backup herunterladen</button>
                     <input type="file" id="importFile" style="display:none" accept=".json" onchange="importBackup(event)">
-                    <button class="btn btn-secondary" style="flex:1;" onclick="document.getElementById('importFile').click()">📤 Učitaj Backup</button>
+                    <button class="btn btn-secondary" style="flex:1;" onclick="document.getElementById('importFile').click()">📤 Backup laden</button>
                 </div>
             </div>
 
@@ -77,7 +77,7 @@
         <div id="page-wishes" class="page">
             <div class="card">
                 <div class="card-title">🏥 Saalanästhesist Nachtdienste</div>
-                <div class="info-box">Klicke auf Tage wo der Saalanästhesist Nachtdienst hat</div>
+                <div class="info-box">Tippe auf die Tage, an denen der Saalanästhesist Nachtdienst hat</div>
                 <div id="saalCalendar" class="calendar-grid"></div>
                 <button class="btn btn-primary" style="margin-top:12px" onclick="saveSaalNights()">💾 Saal-Nächte speichern</button>
             </div>
@@ -120,7 +120,7 @@
         <div id="page-rules" class="page">
             <div class="card">
                 <div class="card-title">⚙️ Neue Dauerregel</div>
-                <div class="info-box">Dauerregeln gelten jeden Monat automatisch. Z.B. "Montags nur Früh oder FREI"</div>
+                <div class="info-box">Dauerregeln gelten jeden Monat automatisch. Z. B. „Montags nur Früh oder Frei“</div>
                 <div class="form-group"><label class="form-label">Mitarbeiter</label><select class="form-select" id="ruleEmp"></select></div>
                 <div class="form-group"><label class="form-label">Wochentage</label><div id="ruleWeekdays" class="btn-grid"></div></div>
                 <div class="form-group"><label class="form-label">Erlaubte Schichten</label><div id="ruleShifts" class="btn-grid"></div></div>
@@ -155,7 +155,7 @@
         </div>
     </div>
 
-    <!-- Redosled je bitan: core -> ui -> features -> algorithm -> plan -> export -> main -->
+    <!-- Reihenfolge ist wichtig: core -> ui -> features -> algorithm -> plan -> export -> main -->
     <script src="js/core/config.js"></script>
     <script src="js/core/state.js"></script>
     <script src="js/core/storage.js"></script>

@@ -1,4 +1,4 @@
-// Pokretanje generisanja (150 simulacija, najbolja pobedjuje)
+// Plan erzeugen (150 Simulationen, die beste gewinnt)
 // ==========================================
 // ========== JOVANS ALGORITHMUS ==========
 // ==========================================

@@ -1,4 +1,4 @@
-// Kartica Team: zaposleni
+// Reiter Team: Mitarbeiter
 // ========== EMPLOYEES ==========
 function addEmployee() {
     const name = document.getElementById('empName').value.trim();

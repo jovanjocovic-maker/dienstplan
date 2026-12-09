@@ -1,4 +1,4 @@
-// Cuvanje u localStorage + Backup/Restore (JSON)
+// Speichern im Browser (localStorage) + Backup/Wiederherstellung (JSON)
 function saveData() { localStorage.setItem('dienstplaner_v15', JSON.stringify(data)); }
 
 // ========== BACKUP / RESTORE ==========
@@ -10,7 +10,7 @@ function exportBackup() {
     a.href = url;
     a.download = `Dienstplan_Backup_${data.currentYear}.json`;
     a.click();
-    showToast('Backup preuzet!', 'success');
+    showToast('Backup heruntergeladen!', 'success');
 }
 
 function importBackup(e) {
@@ -23,11 +23,11 @@ function importBackup(e) {
             data = {...data, ...imported};
             saveData();
             renderAll();
-            showToast('Backup uspešno učitan!', 'success');
+            showToast('Backup erfolgreich geladen!', 'success');
         } catch(err) {
-            showToast('Greška pri učitavanju!', 'error');
+            showToast('Fehler beim Laden der Datei!', 'error');
         }
     };
     reader.readAsText(file);
-    e.target.value = ''; // Reset input
+    e.target.value = ''; // Eingabefeld zurücksetzen
 }

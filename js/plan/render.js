@@ -1,8 +1,8 @@
-// Prikaz plana i statistike
+// Anzeige des Plans und der Statistik
 // ========== RENDER PLAN ==========
 function renderPlan() {
     if (!data.currentPlan) {
-        document.getElementById('planGrid').innerHTML = '<div style="text-align:center;padding:40px;color:var(--text-muted)">Noch kein Plan. Klicke "Generieren".</div>';
+        document.getElementById('planGrid').innerHTML = '<div style="text-align:center;padding:40px;color:var(--text-muted)">Noch kein Plan. Tippe auf „Generieren“.</div>';
         document.getElementById('statsGrid').innerHTML = '';
         document.getElementById('statsTable').innerHTML = '';
         return;
@@ -68,7 +68,7 @@ function renderPlan() {
         html += '</tr>';
     }
     
-    // Saalanästhesist row
+    // Zeile Saalanästhesist
     html += '<tr><td>Saalanästhesist</td>';
     for (let d = 1; d <= days; d++) {
         const dk = `${data.currentYear}-${data.currentMonth}-${d}`;
@@ -94,7 +94,7 @@ function renderPlan() {
         html += '</tr>';
     }
     
-    html += '<tr><td>Ferien</td>';
+    html += '<tr><td>Feiertage</td>';
     for (let d = 1; d <= days; d++) {
         const iso = `${data.currentYear}-${String(data.currentMonth).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
         const holidayName = holidays.get(iso);
