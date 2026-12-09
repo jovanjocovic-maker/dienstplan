@@ -83,3 +83,4 @@ tools/build.py             Pravi dist/dienstplaner.html
 - **v16.3** – noćna smena (radni dan) računa se 8 h umesto 10 h.
 - **v16.4** – profil radnika (Team → klik na ime): prekovremeni sati se prenose iz prethodnog meseca i mogu ručno da se promene za svaki mesec; prosek smena 6 meseci; godišnji (pravo + resturlaub − uzeto); želje za sledeći mesec sa ✓/✗. U listi tima vidi se stanje sati.
 - **v16.5** – algoritam gleda kraj prethodnog meseca: noćna poslednjeg dana → 1. slobodan (AZV), 2. samo Spät/AZV; noćna pretposlednjeg dana → 1. samo Spät/AZV; Spät poslednjeg dana → 1. bez Früh. Ručne izmene namerno bez ograničenja.
+- **v16.6** – ispravke pravila odmora u algoritmu: nema Spät ako sutra već postoji Früh (iz želje); nema noćne ako posle nje već postoji dnevna smena ili noćna 2 dana kasnije; Spät na 2. dan posle noćne poštuje želje, trajna pravila i odmor. Stres test: 300 scenarija bez kršenja pravila.

@@ -185,7 +185,8 @@ function simulate() {
     for (const e of active) {
         for (const d of canSpaetOrAZV[e.id]) {
             if (d <= days && !hasAnyAssignment(plan, e.id, d) && !isWEorHoliday(d, holidays)) {
-                if (stats[e.id].late < 2 && !plan[`${d}_Spaet`]) {
+                // Spät nur, wenn Wünsche, Dauerregeln und Ruhezeiten es erlauben
+                if (stats[e.id].late < 2 && !plan[`${d}_Spaet`] && canWork(e.id, d, 'Spaet', plan, mustAZV, canSpaetOrAZV, holidays)) {
                     assignShift(plan, stats, e.id, d, 'Spaet', holidays);
                 } else {
                     plan[`${d}_AZV_${e.id}`] = true;
