@@ -5,7 +5,7 @@ function openEditByEmp(empName, d) {
     const dk = `${data.currentYear}-${data.currentMonth}-${d}`;
     const wish = data.wishes[dk]?.[empName];
     
-    document.getElementById('editTitle').textContent = `${kz(empName)} – Tag ${d}`;
+    document.getElementById('editTitle').textContent = `${empName} - Tag ${d}`;
     
     let currentShift = '';
     if (plan[`${d}_AZV_${empName}`]) currentShift = 'AZV';

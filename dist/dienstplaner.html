@@ -221,8 +221,7 @@ main { padding: 16px; max-width: 1200px; margin: 0 auto; }
             <div class="card">
                 <div class="card-title">➕ Neuer Mitarbeiter</div>
                 <div class="form-row">
-                    <div class="form-group"><label class="form-label">Name</label><input type="text" class="form-input" id="empName" oninput="onNewNameInput()"></div>
-                    <div class="form-group"><label class="form-label">Kürzel</label><input type="text" class="form-input" id="empKuerzel" maxlength="4" style="text-transform:uppercase" oninput="this.dataset.manual='1'"></div>
+                    <div class="form-group"><label class="form-label">Name</label><input type="text" class="form-input" id="empName"></div>
                     <div class="form-group"><label class="form-label">Prozent</label><input type="number" class="form-input" id="empPercent" value="100"></div>
                     <div class="form-group"><label class="form-label">Urlaub</label><input type="number" class="form-input" id="empVacation" value="30"></div>
                     <div class="form-group"><label class="form-label">Rolle</label><select class="form-select" id="empRole"><option value="FA">Facharzt (FA)</option><option value="AA">Assistenzarzt (AA)</option></select></div>
@@ -308,10 +307,7 @@ main { padding: 16px; max-width: 1200px; margin: 0 auto; }
     <div class="modal-overlay" id="employeeModal">
         <div class="modal">
             <div class="modal-title">✏️ Mitarbeiter bearbeiten</div>
-            <div class="form-row">
-                <div class="form-group"><label class="form-label">Name</label><input type="text" class="form-input" id="editEmpName"></div>
-                <div class="form-group"><label class="form-label">Kürzel</label><input type="text" class="form-input" id="editEmpKuerzel" maxlength="4" style="text-transform:uppercase"></div>
-            </div>
+            <div class="form-group"><label class="form-label">Name</label><input type="text" class="form-input" id="editEmpName"></div>
             <div class="form-row">
                 <div class="form-group"><label class="form-label">Prozent</label><input type="number" class="form-input" id="editEmpPercent" min="0" max="100"></div>
                 <div class="form-group"><label class="form-label">Urlaub (Tage)</label><input type="number" class="form-input" id="editEmpVacation" min="0"></div>
@@ -372,12 +368,12 @@ function labelShort(key) { return LABELS_SHORT[key] || String(key).substring(0, 
 let data = {
     employees: [
         // Beispiel-Team (wird durch gespeicherte Daten ersetzt)
-        { name: 'Facharzt 1', kuerzel: 'FA1', percent: 100, vacation: 30, role: 'FA' },
-        { name: 'Facharzt 2', kuerzel: 'FA2', percent: 80, vacation: 30, role: 'FA' },
-        { name: 'Facharzt 3', kuerzel: 'FA3', percent: 80, vacation: 30, role: 'FA' },
-        { name: 'Facharzt 4', kuerzel: 'FA4', percent: 100, vacation: 30, role: 'FA' },
-        { name: 'Assistenzarzt 1', kuerzel: 'AA1', percent: 100, vacation: 30, role: 'AA' },
-        { name: 'Assistenzarzt 2', kuerzel: 'AA2', percent: 80, vacation: 30, role: 'AA' }
+        { name: 'Facharzt 1', percent: 100, vacation: 30, role: 'FA' },
+        { name: 'Facharzt 2', percent: 80, vacation: 30, role: 'FA' },
+        { name: 'Facharzt 3', percent: 80, vacation: 30, role: 'FA' },
+        { name: 'Facharzt 4', percent: 100, vacation: 30, role: 'FA' },
+        { name: 'Assistenzarzt 1', percent: 100, vacation: 30, role: 'AA' },
+        { name: 'Assistenzarzt 2', percent: 80, vacation: 30, role: 'AA' }
     ],
     wishes: {},
     saalNights: {},
@@ -393,53 +389,6 @@ let selectedWishDays = new Set();
 let selectedSaalDays = new Set();
 let selectedRuleWeekdays = new Set();
 let selectedRuleShifts = new Set();
-</script>
-    <script>
-// Kürzel (Abkürzung) für Mitarbeiter
-// Im Plan, in der Statistik und im Excel-Export wird nur das Kürzel angezeigt.
-
-const KUERZEL_PATTERN = /^[A-ZÄÖÜ0-9]{1,4}$/;
-
-// Kürzel zu einem Namen (Fallback: Name selbst)
-function kz(name) {
-    const e = data.employees.find(x => x.name === name);
-    return (e && e.kuerzel) || name;
-}
-
-function normalizeKuerzel(s) {
-    return String(s || '').trim().toUpperCase().replace(/\s+/g, '');
-}
-
-// Vorschlag aus dem Namen: erste 2 Buchstaben, sonst erster+letzter, sonst mit Zahl
-function suggestKuerzel(name, taken) {
-    const clean = String(name || '').toUpperCase().replace(/[^A-ZÄÖÜ]/g, '');
-    if (!clean) return '';
-    const candidates = [clean.slice(0, 2), clean[0] + clean[clean.length - 1], clean.slice(0, 3)];
-    for (const c of candidates) if (c && !taken.has(c)) return c;
-    for (let i = 2; i < 100; i++) { const c = clean.slice(0, 2) + i; if (!taken.has(c)) return c; }
-    return clean.slice(0, 2);
-}
-
-function kuerzelTaken(exceptName) {
-    return new Set(data.employees.filter(e => e.name !== exceptName && e.kuerzel).map(e => e.kuerzel));
-}
-
-// Prüfung; gibt Fehlermeldung oder '' zurück
-function validateKuerzel(k, exceptName) {
-    if (!k) return 'Kürzel fehlt!';
-    if (!KUERZEL_PATTERN.test(k)) return 'Kürzel: 1–4 Zeichen (A–Z, 0–9)!';
-    if (kuerzelTaken(exceptName).has(k)) return 'Kürzel existiert bereits!';
-    return '';
-}
-
-// Ältere Daten ohne Kürzel: automatisch ergänzen
-function ensureKuerzel() {
-    let changed = false;
-    for (const e of data.employees) {
-        if (!e.kuerzel) { e.kuerzel = suggestKuerzel(e.name, kuerzelTaken(e.name)); changed = true; }
-    }
-    return changed;
-}
 </script>
     <script>
 // Speichern im Browser (localStorage) + Backup/Wiederherstellung (JSON)
@@ -849,24 +798,11 @@ function showPage(pageId, btn) {
 // Jede Änderung wird sofort gespeichert (saveData) und bleibt erhalten.
 
 // ========== ANLEGEN ==========
-// Kürzel-Vorschlag beim Tippen des Namens (solange nicht von Hand geändert)
-function onNewNameInput() {
-    const k = document.getElementById('empKuerzel');
-    if (k.dataset.manual === '1' && k.value) return;
-    k.dataset.manual = '';
-    k.value = suggestKuerzel(document.getElementById('empName').value, kuerzelTaken(null));
-}
-
 function addEmployee() {
     const name = document.getElementById('empName').value.trim();
     if (!name || data.employees.some(e => e.name === name)) { showToast('Ungültiger Name!', 'error'); return; }
-    const kuerzel = normalizeKuerzel(document.getElementById('empKuerzel').value) || suggestKuerzel(name, kuerzelTaken(null));
-    const err = validateKuerzel(kuerzel, null);
-    if (err) { showToast(err, 'error'); return; }
-    data.employees.push({ name, kuerzel, percent: parseInt(document.getElementById('empPercent').value) || 100, vacation: parseInt(document.getElementById('empVacation').value) || 30, role: document.getElementById('empRole').value });
+    data.employees.push({ name, percent: parseInt(document.getElementById('empPercent').value) || 100, vacation: parseInt(document.getElementById('empVacation').value) || 30, role: document.getElementById('empRole').value });
     document.getElementById('empName').value = '';
-    document.getElementById('empKuerzel').value = '';
-    document.getElementById('empKuerzel').dataset.manual = '';
     saveData(); renderEmployees(); showToast('Hinzugefügt!', 'success');
 }
 
@@ -878,7 +814,6 @@ function openEmployeeEdit(i) {
     if (!e) return;
     editEmployeeIndex = i;
     document.getElementById('editEmpName').value = e.name;
-    document.getElementById('editEmpKuerzel').value = e.kuerzel || '';
     document.getElementById('editEmpPercent').value = e.percent;
     document.getElementById('editEmpVacation').value = e.vacation;
     document.getElementById('editEmpRole').value = e.role;
@@ -892,17 +827,13 @@ function saveEmployeeEdit() {
     const percent = parseInt(document.getElementById('editEmpPercent').value);
     const vacation = parseInt(document.getElementById('editEmpVacation').value);
     const role = document.getElementById('editEmpRole').value;
-    const kuerzel = normalizeKuerzel(document.getElementById('editEmpKuerzel').value);
 
     if (!newName) { showToast('Name fehlt!', 'error'); return; }
     if (newName !== e.name && data.employees.some(x => x.name === newName)) { showToast('Name existiert bereits!', 'error'); return; }
-    const kErr = validateKuerzel(kuerzel, e.name);
-    if (kErr) { showToast(kErr, 'error'); return; }
     if (isNaN(percent) || percent < 0 || percent > 100) { showToast('Prozent: 0–100!', 'error'); return; }
     if (isNaN(vacation) || vacation < 0) { showToast('Urlaubstage ungültig!', 'error'); return; }
 
     if (newName !== e.name) renameEmployeeEverywhere(e.name, newName);
-    e.kuerzel = kuerzel;
     e.percent = percent;
     e.vacation = vacation;
     e.role = role;
@@ -951,7 +882,7 @@ function confirmDelete() { if (deleteCallback) deleteCallback(); deleteCallback 
 // ========== ANZEIGE ==========
 function renderEmployees() {
     document.getElementById('empList').innerHTML = data.employees.length === 0 ? '<div style="text-align:center;color:var(--text-muted)">Keine Mitarbeiter</div>' :
-        data.employees.map((e, i) => `<div class="emp-item"><div class="emp-avatar ${e.role.toLowerCase()}" style="font-size:${(e.kuerzel||'').length > 2 ? 12 : 15}px">${e.kuerzel || e.name[0]}</div><div class="emp-info" onclick="openEmployeeEdit(${i})" style="cursor:pointer"><div class="emp-name">${e.kuerzel ? `<b>${e.kuerzel}</b> · ` : ''}${e.name}</div><div class="emp-details">${e.role} · ${e.percent}% · ${e.vacation} Tage Urlaub</div></div><button class="btn-icon" title="Bearbeiten" onclick="openEmployeeEdit(${i})">✏️</button><button class="btn-icon danger" title="Löschen" onclick="deleteEmployee(${i})">✕</button></div>`).join('');
+        data.employees.map((e, i) => `<div class="emp-item"><div class="emp-avatar ${e.role.toLowerCase()}">${e.name[0]}</div><div class="emp-info" onclick="openEmployeeEdit(${i})" style="cursor:pointer"><div class="emp-name">${e.name}</div><div class="emp-details">${e.role} · ${e.percent}% · ${e.vacation} Tage Urlaub</div></div><button class="btn-icon" title="Bearbeiten" onclick="openEmployeeEdit(${i})">✏️</button><button class="btn-icon danger" title="Löschen" onclick="deleteEmployee(${i})">✕</button></div>`).join('');
 }
 </script>
     <script>
@@ -1015,7 +946,7 @@ function saveSaalNights() {
 function renderWishes() {
     const sel = document.getElementById('wishEmp');
     const cv = sel.value;
-    sel.innerHTML = data.employees.filter(e => e.percent > 0).map(e => `<option value="${e.name}">${e.kuerzel || e.name} – ${e.name}</option>`).join('');
+    sel.innerHTML = data.employees.filter(e => e.percent > 0).map(e => `<option value="${e.name}">${e.name}</option>`).join('');
     if (cv && data.employees.some(e => e.name === cv)) sel.value = cv;
     renderWishCalendar();
     renderWishList();
@@ -1066,7 +997,7 @@ function renderWishList() {
     let wishes = [];
     for (let d = 1; d <= days; d++) { const dk = `${data.currentYear}-${data.currentMonth}-${d}`; for (const [emp, w] of Object.entries(data.wishes[dk] || {})) wishes.push({ d, emp, w, dk }); }
     document.getElementById('wishList').innerHTML = wishes.length === 0 ? '<div style="text-align:center;color:var(--text-muted)">Keine Wünsche</div>' :
-        wishes.map(x => `<div class="rule-item"><div><div class="rule-name">${kz(x.emp)}</div><div class="rule-details">${x.d}. ${MONTHS[data.currentMonth-1]}: ${label(x.w)}</div></div><button class="btn-icon danger" onclick="deleteWish('${x.dk}','${x.emp}')">✕</button></div>`).join('');
+        wishes.map(x => `<div class="rule-item"><div><div class="rule-name">${x.emp}</div><div class="rule-details">${x.d}. ${MONTHS[data.currentMonth-1]}: ${label(x.w)}</div></div><button class="btn-icon danger" onclick="deleteWish('${x.dk}','${x.emp}')">✕</button></div>`).join('');
 }
 
 function deleteWish(dk, emp) { if (data.wishes[dk]) { delete data.wishes[dk][emp]; if (Object.keys(data.wishes[dk]).length === 0) delete data.wishes[dk]; } saveData(); renderWishes(); }
@@ -1077,7 +1008,7 @@ function deleteWish(dk, emp) { if (data.wishes[dk]) { delete data.wishes[dk][emp
 function renderRules() {
     const sel = document.getElementById('ruleEmp');
     const cv = sel.value;
-    sel.innerHTML = data.employees.filter(e => e.percent > 0).map(e => `<option value="${e.name}">${e.kuerzel || e.name} – ${e.name}</option>`).join('');
+    sel.innerHTML = data.employees.filter(e => e.percent > 0).map(e => `<option value="${e.name}">${e.name}</option>`).join('');
     if (cv && data.employees.some(e => e.name === cv)) sel.value = cv;
     document.getElementById('ruleWeekdays').innerHTML = DAYS.map((n, i) => `<button class="toggle-btn ${selectedRuleWeekdays.has(i) ? 'active' : ''}" onclick="toggleRuleWeekday(${i})">${n}</button>`).join('');
     document.getElementById('ruleShifts').innerHTML = ['Frueh', 'Spaet', 'Nacht', 'FREI'].map(s => `<button class="toggle-btn ${selectedRuleShifts.has(s) ? 'active' : ''}" onclick="toggleRuleShift('${s}')">${label(s)}</button>`).join('');
@@ -1095,7 +1026,7 @@ function addRule() {
 
 function renderRuleList() {
     document.getElementById('ruleList').innerHTML = data.permanentRules.length === 0 ? '<div style="text-align:center;color:var(--text-muted)">Keine Regeln</div>' :
-        data.permanentRules.map((r, i) => `<div class="rule-item"><div><div class="rule-name">${kz(r.employee)}</div><div class="rule-details">${r.weekdays.map(d => DAYS[d]).join(', ')}: ${r.allowedShifts.map(label).join(', ')}</div></div><button class="btn-icon danger" onclick="deleteRule(${i})">✕</button></div>`).join('');
+        data.permanentRules.map((r, i) => `<div class="rule-item"><div><div class="rule-name">${r.employee}</div><div class="rule-details">${r.weekdays.map(d => DAYS[d]).join(', ')}: ${r.allowedShifts.map(label).join(', ')}</div></div><button class="btn-icon danger" onclick="deleteRule(${i})">✕</button></div>`).join('');
 }
 
 function deleteRule(i) { data.permanentRules.splice(i, 1); saveData(); renderRules(); }
@@ -1481,7 +1412,7 @@ function renderPlan() {
     html += '</tr></thead><tbody>';
     
     for (const emp of active) {
-        html += `<tr><td>${kz(emp.name)} (${emp.percent}%)</td>`;
+        html += `<tr><td>${emp.name} (${emp.percent}%)</td>`;
         for (let d = 1; d <= days; d++) {
             const dk = `${data.currentYear}-${data.currentMonth}-${d}`;
             const wish = data.wishes[dk]?.[emp.name];
@@ -1544,7 +1475,7 @@ function renderPlan() {
     for (const e of active) {
         const s = stats[e.name] || { early: 0, late: 0, night: 0, weekend: 0, azv: 0, actual: 0, target: 1 };
         const diff = Math.round(s.actual - s.target);
-        st += `<tr><td><strong>${kz(e.name)}</strong></td><td>${e.role}</td>
+        st += `<tr><td><strong>${e.name}</strong></td><td>${e.role}</td>
             <td style="color:${s.early < 2 ? 'var(--danger)' : 'inherit'}">${s.early}</td>
             <td style="color:${s.late < 2 ? 'var(--danger)' : 'inherit'}">${s.late}</td>
             <td style="color:${s.night < 2 ? 'var(--danger)' : 'inherit'}">${s.night}</td>
@@ -1563,7 +1494,7 @@ function openEditByEmp(empName, d) {
     const dk = `${data.currentYear}-${data.currentMonth}-${d}`;
     const wish = data.wishes[dk]?.[empName];
     
-    document.getElementById('editTitle').textContent = `${kz(empName)} – Tag ${d}`;
+    document.getElementById('editTitle').textContent = `${empName} - Tag ${d}`;
     
     let currentShift = '';
     if (plan[`${d}_AZV_${empName}`]) currentShift = 'AZV';
@@ -1672,7 +1603,7 @@ function exportExcel() {
     
     // Zeilen pro Mitarbeiter
     for (const emp of active) {
-        const row = [`${kz(emp.name)} (${emp.percent}%)`];
+        const row = [`${emp.name} (${emp.percent}%)`];
         for (let d = 1; d <= days; d++) {
             const dk = `${data.currentYear}-${data.currentMonth}-${d}`;
             const wish = data.wishes[dk]?.[emp.name];
@@ -1759,13 +1690,12 @@ function init() {
         if(parsed.employees) data.employees = parsed.employees; 
         data = { ...data, ...parsed };
     }
-    if (ensureKuerzel()) saveLocalOnly();
     updateMonthLabel();
     renderAll();
     initDataFile();
 }
 
-function renderAll() { ensureKuerzel(); renderEmployees(); renderPlan(); }
+function renderAll() { renderEmployees(); renderPlan(); }
 document.addEventListener('DOMContentLoaded', init);
 </script>
 </body>

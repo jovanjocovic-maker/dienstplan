@@ -44,7 +44,7 @@ function renderPlan() {
     html += '</tr></thead><tbody>';
     
     for (const emp of active) {
-        html += `<tr><td>${kz(emp.name)} (${emp.percent}%)</td>`;
+        html += `<tr><td>${emp.name} (${emp.percent}%)</td>`;
         for (let d = 1; d <= days; d++) {
             const dk = `${data.currentYear}-${data.currentMonth}-${d}`;
             const wish = data.wishes[dk]?.[emp.name];
@@ -107,7 +107,7 @@ function renderPlan() {
     for (const e of active) {
         const s = stats[e.name] || { early: 0, late: 0, night: 0, weekend: 0, azv: 0, actual: 0, target: 1 };
         const diff = Math.round(s.actual - s.target);
-        st += `<tr><td><strong>${kz(e.name)}</strong></td><td>${e.role}</td>
+        st += `<tr><td><strong>${e.name}</strong></td><td>${e.role}</td>
             <td style="color:${s.early < 2 ? 'var(--danger)' : 'inherit'}">${s.early}</td>
             <td style="color:${s.late < 2 ? 'var(--danger)' : 'inherit'}">${s.late}</td>
             <td style="color:${s.night < 2 ? 'var(--danger)' : 'inherit'}">${s.night}</td>

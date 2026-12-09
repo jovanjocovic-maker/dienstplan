@@ -25,7 +25,7 @@ function exportExcel() {
     
     // Zeilen pro Mitarbeiter
     for (const emp of active) {
-        const row = [`${kz(emp.name)} (${emp.percent}%)`];
+        const row = [`${emp.name} (${emp.percent}%)`];
         for (let d = 1; d <= days; d++) {
             const dk = `${data.currentYear}-${data.currentMonth}-${d}`;
             const wish = data.wishes[dk]?.[emp.name];
