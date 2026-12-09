@@ -9,6 +9,9 @@
     <title>Jovans Dienstplaner</title>
     <!-- Keine Internet-Abhängigkeiten: Excel-Bibliothek lokal (SheetJS 0.18.5, Apache-2.0), Systemschriften -->
     <script src="vendor/xlsx.full.min.js"></script>
+    <!-- PDF.js 2.16.105 (Apache-2.0): Worker läuft im Hauptthread, damit es auch offline/als Datei funktioniert -->
+    <script src="vendor/pdf.worker.min.js"></script>
+    <script src="vendor/pdf.min.js"></script>
     <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -88,6 +91,13 @@
         </div>
 
         <div id="page-wishes" class="page">
+            <div class="card">
+                <div class="card-title">📥 Import aus SP-Expert (PDF)</div>
+                <div class="info-box">In SP-Expert den Dienstplan drucken mit „Client/…/Microsoft Print to PDF“ und das PDF hier auswählen. Namen im Team genau wie in SP-Expert schreiben (z. B. „Nachname, Vorname“). Das PDF bleibt auf diesem Gerät.</div>
+                <label class="btn btn-secondary" style="display:block;text-align:center;cursor:pointer">📄 PDF auswählen<input type="file" accept="application/pdf,.pdf" style="display:none" onchange="spImportFile(this)"></label>
+                <div id="spImportResult" style="margin-top:12px"></div>
+            </div>
+
             <div class="card">
                 <div class="card-title">📝 Wunsch eintragen</div>
                 <div class="form-row">
@@ -249,6 +259,7 @@
     <script src="js/plan/edit.js"></script>
     <script src="js/plan/stats.js"></script>
     <script src="js/export/excel.js"></script>
+    <script src="js/import/sp-expert.js"></script>
     <script src="js/main.js"></script>
 </body>
 </html>

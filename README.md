@@ -23,6 +23,7 @@ python3 tools/build.py
 index.html                 HTML struktura (kartice, forme, prozori)
 css/style.css              Izgled (boje, raspored, štampa)
 vendor/xlsx.full.min.js    Excel biblioteka (SheetJS 0.18.5, Apache-2.0)
+vendor/pdf*.min.js         Čitanje PDF-a (PDF.js 2.16.105, Apache-2.0)
 
 js/core/                   Osnova – koriste je svi ostali delovi
   config.js                Smene (sati), oznake, pravila (max. dana zaredom, max. noćnih, auto-zaključavanje)
@@ -52,6 +53,7 @@ js/algorithm/              Algoritam
 
 js/plan/                   Prikaz plana, ručna izmena (bez ograničenja), statistika
 js/export/excel.js         Excel export
+js/import/sp-expert.js     Import iz SP-Expert PDF-a (za sada samo U → Urlaub)
 js/main.js                 Start
 
 tools/build.py             Pravi dist/dienstplaner.html
@@ -105,3 +107,4 @@ GitHub se u testovima simulira – ništa se ne šalje na internet.
 - **v16.13** – RTH (helikopter): od 7:00 / izlaska sunca do zalaska (Lajpcig), ručna ispravka sati.
 - **v16.14** – želje za period, zaključavanje meseca, Rückgängig (30 koraka), štampa/PDF.
 - **v16.15** – testovi u repou (`tests/`), čišćenje koda, README.
+- **v16.16** – import iz SP-Expert PDF-a (Wünsche → „Import aus SP-Expert“): imena kao u SP-Expertu, pregled pre preuzimanja, za sada samo U → Urlaub. PDF se čita samo u browseru.
