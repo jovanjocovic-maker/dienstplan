@@ -1,5 +1,12 @@
 // Oberfläche: Meldungen, Dialoge, Monats- und Reiter-Navigation
 function showToast(msg, type = '') { const t = document.getElementById('toast'); t.textContent = msg; t.className = 'toast show ' + type; setTimeout(() => t.classList.remove('show'), 3000); }
+// Dauerhafter Hinweis oben (verschwindet nicht von selbst)
+function showBanner(msg) {
+    const b = document.getElementById('appBanner');
+    if (!b) return;
+    b.innerHTML = `<span>${msg}</span><button onclick="this.parentElement.style.display='none'" title="Schließen">✕</button>`;
+    b.style.display = 'flex';
+}
 function openModal(id) { document.getElementById(id).classList.add('active'); }
 function closeModal(id) { document.getElementById(id).classList.remove('active'); }
 function updateMonthLabel() { document.getElementById('monthLabel').textContent = `${MONTHS[data.currentMonth - 1].substring(0,3)} ${data.currentYear}`; }

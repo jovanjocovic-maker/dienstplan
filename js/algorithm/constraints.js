@@ -12,7 +12,7 @@ function hasAnyAssignment(plan, emp, d) {
 let prevMonthCarry = null;
 
 function getPrevMonthCarry() {
-    const res = { lastSpaet: new Set(), nightLastDay: new Set(), nightSecondLastDay: new Set(), trailingWork: new Map() };
+    const res = { lastSpaet: new Set(), nightLastDay: new Set(), nightSecondLastDay: new Set(), trailingWork: new Map(), trailingNights: new Map() };
     const prevMk = addMonths(monthKey(), -1);
     const prev = data.plans && data.plans[prevMk] && data.plans[prevMk].plan;
     if (!prev) return res;
@@ -29,6 +29,9 @@ function getPrevMonthCarry() {
         let n = 0;
         for (let d = last; d >= 1 && shifts.some(s => prev[`${d}_${s}`] === id); d--) n++;
         if (n) res.trailingWork.set(id, n);
+        let k = 0;
+        for (let d = last; d >= 1 && (prev[`${d}_Nacht`] === id || prev[`${d}_WE_Nacht`] === id); d--) k++;
+        if (k) res.trailingNights.set(id, k);
     }
     return res;
 }
@@ -48,6 +51,17 @@ function tooManyInARow(plan, emp, d) {
     let after = 0;
     for (let y = d + 1; worksOn(plan, emp, y); y++) after++;
     return before + 1 + after > MAX_CONSECUTIVE_WORKDAYS;
+}
+
+// Würde ein Nachtdienst an Tag d zu mehr als MAX_NIGHTS_IN_ROW Nächten am Stück führen?
+function tooManyNights(plan, emp, d) {
+    const night = x => plan[`${x}_Nacht`] === emp || plan[`${x}_WE_Nacht`] === emp;
+    let before = 0, x = d - 1;
+    while (x >= 1 && night(x)) { before++; x--; }
+    if (x === 0 && prevMonthCarry) before += prevMonthCarry.trailingNights.get(emp) || 0;
+    let after = 0;
+    for (let y = d + 1; night(y); y++) after++;
+    return before + 1 + after > MAX_NIGHTS_IN_ROW;
 }
 
 function canWork(emp, d, shift, plan, mustAZV, canSpaetOrAZV, holidays) {
@@ -76,6 +90,7 @@ function canWork(emp, d, shift, plan, mustAZV, canSpaetOrAZV, holidays) {
     // Nachtdienst nicht, wenn danach schon ein Tagdienst eingetragen ist (z. B. aus Wunsch):
     // Tag danach muss frei sein, übernächster Tag nur Spät oder frei
     if (shift === 'Nacht' || shift === 'WE_Nacht') {
+        if (tooManyNights(plan, emp, d)) return false;
         if (['Frueh', 'Frueh2', 'Spaet', 'WE_Tag'].some(s => plan[`${d+1}_${s}`] === emp)) return false;
         const nightNext = plan[`${d+1}_Nacht`] === emp || plan[`${d+1}_WE_Nacht`] === emp;
         if (!nightNext && ['Frueh', 'Frueh2', 'WE_Tag', 'Nacht', 'WE_Nacht'].some(s => plan[`${d+2}_${s}`] === emp)) return false;

@@ -175,3 +175,7 @@ main { padding: 16px; max-width: 1200px; margin: 0 auto; }
 .wish-row .nok { color: var(--danger); font-weight: 700; text-align: right; }
 .wish-row span:last-child { text-align: right; color: var(--text-muted); }
 .emp-ot { font-size: 12px; font-weight: 600; margin-top: 2px; }
+
+/* Dauerhafter Hinweis oben */
+.app-banner { position: sticky; top: 0; z-index: 2000; background: #fef3c7; color: #78350f; border-bottom: 2px solid #f59e0b; padding: 10px 14px; font-size: 13px; gap: 10px; align-items: flex-start; justify-content: space-between; }
+.app-banner button { background: none; border: none; font-size: 16px; cursor: pointer; color: inherit; }

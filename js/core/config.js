@@ -18,6 +18,9 @@ const EARLY_SHIFTS = ['Frueh', 'Frueh2'];
 // Gilt nur für den Algorithmus, nicht für manuelle Änderungen.
 const MAX_CONSECUTIVE_WORKDAYS = 6;
 
+// Höchstens so viele Nachtdienste am Stück (Algorithmus)
+const MAX_NIGHTS_IN_ROW = 3;
+
 const MONTHS = ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
 const DAYS = ['Mo','Di','Mi','Do','Fr','Sa','So'];
 

@@ -210,9 +210,14 @@ main { padding: 16px; max-width: 1200px; margin: 0 auto; }
 .wish-row .nok { color: var(--danger); font-weight: 700; text-align: right; }
 .wish-row span:last-child { text-align: right; color: var(--text-muted); }
 .emp-ot { font-size: 12px; font-weight: 600; margin-top: 2px; }
+
+/* Dauerhafter Hinweis oben */
+.app-banner { position: sticky; top: 0; z-index: 2000; background: #fef3c7; color: #78350f; border-bottom: 2px solid #f59e0b; padding: 10px 14px; font-size: 13px; gap: 10px; align-items: flex-start; justify-content: space-between; }
+.app-banner button { background: none; border: none; font-size: 16px; cursor: pointer; color: inherit; }
 </style>
 </head>
 <body>
+    <div id="appBanner" class="app-banner" style="display:none"></div>
     <header class="header">
         <div class="header-top">
             <h1>📋 Dienstplaner</h1>
@@ -428,6 +433,9 @@ const EARLY_SHIFTS = ['Frueh', 'Frueh2'];
 // Höchstens so viele Arbeitstage am Stück (danach mindestens 1 freier Tag).
 // Gilt nur für den Algorithmus, nicht für manuelle Änderungen.
 const MAX_CONSECUTIVE_WORKDAYS = 6;
+
+// Höchstens so viele Nachtdienste am Stück (Algorithmus)
+const MAX_NIGHTS_IN_ROW = 3;
 
 const MONTHS = ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
 const DAYS = ['Mo','Di','Mi','Do','Fr','Sa','So'];
@@ -719,17 +727,23 @@ function saveLocalOnly() {
     } catch (err) {
         // z. B. privater Modus in Safari oder Speicher voll
         if (!storageWarned) {
-            showToast('⚠️ Speichern nicht möglich – bitte Backup herunterladen!', 'error');
+            showBanner('⚠️ Dieser Browser kann die Daten nicht speichern (z. B. privater Modus oder Speicher voll). Änderungen gehen beim Schließen verloren – bitte GitHub-Speicher verwenden oder „Backup herunterladen“.');
             storageWarned = true;
         }
     }
 }
 
 function loadData() {
+    let saved = null;
+    try { saved = localStorage.getItem(STORAGE_KEY); } catch (err) { return null; }
+    if (!saved) return null;
     try {
-        const saved = localStorage.getItem(STORAGE_KEY);
-        return saved ? JSON.parse(saved) : null;
+        return JSON.parse(saved);
     } catch (err) {
+        // Beschädigte Daten nicht einfach verwerfen: Kopie behalten
+        const copyKey = `${STORAGE_KEY}_defekt_${new Date().toISOString().slice(0, 19)}`;
+        try { localStorage.setItem(copyKey, saved); } catch (e) {}
+        setTimeout(() => showBanner(`⚠️ Die im Browser gespeicherten Daten waren beschädigt. Eine Kopie wurde unter „${copyKey}“ aufbewahrt. Mit GitHub-Speicher werden die Daten nach dem Entsperren wiederhergestellt.`), 0);
         return null;
     }
 }
@@ -1328,6 +1342,13 @@ function getWeekday(d) {
     <script>
 // Oberfläche: Meldungen, Dialoge, Monats- und Reiter-Navigation
 function showToast(msg, type = '') { const t = document.getElementById('toast'); t.textContent = msg; t.className = 'toast show ' + type; setTimeout(() => t.classList.remove('show'), 3000); }
+// Dauerhafter Hinweis oben (verschwindet nicht von selbst)
+function showBanner(msg) {
+    const b = document.getElementById('appBanner');
+    if (!b) return;
+    b.innerHTML = `<span>${msg}</span><button onclick="this.parentElement.style.display='none'" title="Schließen">✕</button>`;
+    b.style.display = 'flex';
+}
 function openModal(id) { document.getElementById(id).classList.add('active'); }
 function closeModal(id) { document.getElementById(id).classList.remove('active'); }
 function updateMonthLabel() { document.getElementById('monthLabel').textContent = `${MONTHS[data.currentMonth - 1].substring(0,3)} ${data.currentYear}`; }
@@ -2177,7 +2198,7 @@ function hasAnyAssignment(plan, emp, d) {
 let prevMonthCarry = null;
 
 function getPrevMonthCarry() {
-    const res = { lastSpaet: new Set(), nightLastDay: new Set(), nightSecondLastDay: new Set(), trailingWork: new Map() };
+    const res = { lastSpaet: new Set(), nightLastDay: new Set(), nightSecondLastDay: new Set(), trailingWork: new Map(), trailingNights: new Map() };
     const prevMk = addMonths(monthKey(), -1);
     const prev = data.plans && data.plans[prevMk] && data.plans[prevMk].plan;
     if (!prev) return res;
@@ -2194,6 +2215,9 @@ function getPrevMonthCarry() {
         let n = 0;
         for (let d = last; d >= 1 && shifts.some(s => prev[`${d}_${s}`] === id); d--) n++;
         if (n) res.trailingWork.set(id, n);
+        let k = 0;
+        for (let d = last; d >= 1 && (prev[`${d}_Nacht`] === id || prev[`${d}_WE_Nacht`] === id); d--) k++;
+        if (k) res.trailingNights.set(id, k);
     }
     return res;
 }
@@ -2213,6 +2237,17 @@ function tooManyInARow(plan, emp, d) {
     let after = 0;
     for (let y = d + 1; worksOn(plan, emp, y); y++) after++;
     return before + 1 + after > MAX_CONSECUTIVE_WORKDAYS;
+}
+
+// Würde ein Nachtdienst an Tag d zu mehr als MAX_NIGHTS_IN_ROW Nächten am Stück führen?
+function tooManyNights(plan, emp, d) {
+    const night = x => plan[`${x}_Nacht`] === emp || plan[`${x}_WE_Nacht`] === emp;
+    let before = 0, x = d - 1;
+    while (x >= 1 && night(x)) { before++; x--; }
+    if (x === 0 && prevMonthCarry) before += prevMonthCarry.trailingNights.get(emp) || 0;
+    let after = 0;
+    for (let y = d + 1; night(y); y++) after++;
+    return before + 1 + after > MAX_NIGHTS_IN_ROW;
 }
 
 function canWork(emp, d, shift, plan, mustAZV, canSpaetOrAZV, holidays) {
@@ -2241,6 +2276,7 @@ function canWork(emp, d, shift, plan, mustAZV, canSpaetOrAZV, holidays) {
     // Nachtdienst nicht, wenn danach schon ein Tagdienst eingetragen ist (z. B. aus Wunsch):
     // Tag danach muss frei sein, übernächster Tag nur Spät oder frei
     if (shift === 'Nacht' || shift === 'WE_Nacht') {
+        if (tooManyNights(plan, emp, d)) return false;
         if (['Frueh', 'Frueh2', 'Spaet', 'WE_Tag'].some(s => plan[`${d+1}_${s}`] === emp)) return false;
         const nightNext = plan[`${d+1}_Nacht`] === emp || plan[`${d+1}_WE_Nacht`] === emp;
         if (!nightNext && ['Frueh', 'Frueh2', 'WE_Tag', 'Nacht', 'WE_Nacht'].some(s => plan[`${d+2}_${s}`] === emp)) return false;

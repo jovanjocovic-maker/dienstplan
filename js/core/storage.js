@@ -19,17 +19,23 @@ function saveLocalOnly() {
     } catch (err) {
         // z. B. privater Modus in Safari oder Speicher voll
         if (!storageWarned) {
-            showToast('⚠️ Speichern nicht möglich – bitte Backup herunterladen!', 'error');
+            showBanner('⚠️ Dieser Browser kann die Daten nicht speichern (z. B. privater Modus oder Speicher voll). Änderungen gehen beim Schließen verloren – bitte GitHub-Speicher verwenden oder „Backup herunterladen“.');
             storageWarned = true;
         }
     }
 }
 
 function loadData() {
+    let saved = null;
+    try { saved = localStorage.getItem(STORAGE_KEY); } catch (err) { return null; }
+    if (!saved) return null;
     try {
-        const saved = localStorage.getItem(STORAGE_KEY);
-        return saved ? JSON.parse(saved) : null;
+        return JSON.parse(saved);
     } catch (err) {
+        // Beschädigte Daten nicht einfach verwerfen: Kopie behalten
+        const copyKey = `${STORAGE_KEY}_defekt_${new Date().toISOString().slice(0, 19)}`;
+        try { localStorage.setItem(copyKey, saved); } catch (e) {}
+        setTimeout(() => showBanner(`⚠️ Die im Browser gespeicherten Daten waren beschädigt. Eine Kopie wurde unter „${copyKey}“ aufbewahrt. Mit GitHub-Speicher werden die Daten nach dem Entsperren wiederhergestellt.`), 0);
         return null;
     }
 }
