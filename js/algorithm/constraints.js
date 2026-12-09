@@ -12,7 +12,7 @@ function hasAnyAssignment(plan, emp, d) {
 let prevMonthCarry = null;
 
 function getPrevMonthCarry() {
-    const res = { lastSpaet: new Set(), nightLastDay: new Set(), nightSecondLastDay: new Set() };
+    const res = { lastSpaet: new Set(), nightLastDay: new Set(), nightSecondLastDay: new Set(), trailingWork: new Map() };
     const prevMk = addMonths(monthKey(), -1);
     const prev = data.plans && data.plans[prevMk] && data.plans[prevMk].plan;
     if (!prev) return res;
@@ -22,7 +22,32 @@ function getPrevMonthCarry() {
     for (const id of nightOf(last)) if (id) res.nightLastDay.add(id);
     for (const id of nightOf(last - 1)) if (id && !res.nightLastDay.has(id)) res.nightSecondLastDay.add(id);
     if (prev[`${last}_Spaet`]) res.lastSpaet.add(prev[`${last}_Spaet`]);
+    // Arbeitstage am Stück am Ende des Vormonats
+    const shifts = Object.keys(SHIFT_TYPES);
+    const ids = new Set(Object.values(prev).filter(v => typeof v === 'string'));
+    for (const id of ids) {
+        let n = 0;
+        for (let d = last; d >= 1 && shifts.some(s => prev[`${d}_${s}`] === id); d--) n++;
+        if (n) res.trailingWork.set(id, n);
+    }
     return res;
+}
+
+// Hat der Mitarbeiter an Tag d einen Dienst (kein AZV/Urlaub)?
+function worksOn(plan, emp, d) {
+    for (const s of Object.keys(SHIFT_TYPES)) if (plan[`${d}_${s}`] === emp) return true;
+    return false;
+}
+
+// Würde ein Dienst an Tag d zu mehr als MAX_CONSECUTIVE_WORKDAYS Arbeitstagen am Stück führen?
+function tooManyInARow(plan, emp, d) {
+    let before = 0;
+    let x = d - 1;
+    while (x >= 1 && worksOn(plan, emp, x)) { before++; x--; }
+    if (x === 0 && prevMonthCarry) before += prevMonthCarry.trailingWork.get(emp) || 0;
+    let after = 0;
+    for (let y = d + 1; worksOn(plan, emp, y); y++) after++;
+    return before + 1 + after > MAX_CONSECUTIVE_WORKDAYS;
 }
 
 function canWork(emp, d, shift, plan, mustAZV, canSpaetOrAZV, holidays) {
@@ -46,6 +71,7 @@ function canWork(emp, d, shift, plan, mustAZV, canSpaetOrAZV, holidays) {
     if (mustAZV[emp]?.has(d) && shift !== 'Nacht' && shift !== 'WE_Nacht') return false;
     if (canSpaetOrAZV[emp]?.has(d) && shift !== 'Spaet') return false;
     if (hasAnyAssignment(plan, emp, d)) return false;
+    if (tooManyInARow(plan, emp, d)) return false;
     if (d > 1 && plan[`${d-1}_Spaet`] === emp && (shift === 'Frueh' || shift === 'Frueh2' || shift === 'WE_Tag')) return false;
     // Nachtdienst nicht, wenn danach schon ein Tagdienst eingetragen ist (z. B. aus Wunsch):
     // Tag danach muss frei sein, übernächster Tag nur Spät oder frei

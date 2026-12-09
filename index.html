@@ -191,6 +191,15 @@
         </div>
     </div>
 
+    <div class="modal-overlay" id="ghConflictModal">
+        <div class="modal">
+            <div class="modal-title">⚠️ Änderungen auf einem anderen Gerät</div>
+            <p style="color:var(--text-muted);margin-bottom:16px">Die Daten auf GitHub wurden inzwischen auf einem anderen Gerät geändert. Beide Versionen gleichzeitig behalten geht nicht – welche soll gelten?</p>
+            <button class="btn btn-primary" style="margin-bottom:10px" onclick="ghResolveLoadRemote()">⬇️ Daten vom anderen Gerät laden<br><small style="font-weight:400">Änderungen auf diesem Gerät seit dem letzten Speichern gehen verloren</small></button>
+            <button class="btn btn-secondary" style="width:100%" onclick="ghResolveKeepMine()">⬆️ Meine Daten behalten<br><small style="font-weight:400">Änderungen des anderen Geräts werden überschrieben</small></button>
+        </div>
+    </div>
+
     <div class="modal-overlay" id="deleteModal">
         <div class="modal">
             <div class="modal-title" id="deleteTitle">Löschen?</div>

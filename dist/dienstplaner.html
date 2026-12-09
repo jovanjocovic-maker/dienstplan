@@ -369,6 +369,15 @@ main { padding: 16px; max-width: 1200px; margin: 0 auto; }
         </div>
     </div>
 
+    <div class="modal-overlay" id="ghConflictModal">
+        <div class="modal">
+            <div class="modal-title">⚠️ Änderungen auf einem anderen Gerät</div>
+            <p style="color:var(--text-muted);margin-bottom:16px">Die Daten auf GitHub wurden inzwischen auf einem anderen Gerät geändert. Beide Versionen gleichzeitig behalten geht nicht – welche soll gelten?</p>
+            <button class="btn btn-primary" style="margin-bottom:10px" onclick="ghResolveLoadRemote()">⬇️ Daten vom anderen Gerät laden<br><small style="font-weight:400">Änderungen auf diesem Gerät seit dem letzten Speichern gehen verloren</small></button>
+            <button class="btn btn-secondary" style="width:100%" onclick="ghResolveKeepMine()">⬆️ Meine Daten behalten<br><small style="font-weight:400">Änderungen des anderen Geräts werden überschrieben</small></button>
+        </div>
+    </div>
+
     <div class="modal-overlay" id="deleteModal">
         <div class="modal">
             <div class="modal-title" id="deleteTitle">Löschen?</div>
@@ -397,6 +406,10 @@ const SHIFT_TYPES = {
 const REQUIRED_WEEKDAY = ['Frueh', 'Frueh2', 'Spaet', 'Nacht'];
 const REQUIRED_WEEKEND = ['WE_Tag', 'WE_Nacht'];
 const EARLY_SHIFTS = ['Frueh', 'Frueh2'];
+
+// Höchstens so viele Arbeitstage am Stück (danach mindestens 1 freier Tag).
+// Gilt nur für den Algorithmus, nicht für manuelle Änderungen.
+const MAX_CONSECUTIVE_WORKDAYS = 6;
 
 const MONTHS = ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
 const DAYS = ['Mo','Di','Mi','Do','Fr','Sa','So'];
@@ -1042,6 +1055,8 @@ let ghState = 'off';     // off | locked | syncing | connected | error
 let ghLastSync = null;
 let ghTimer = null;
 let ghNewStorage = false;
+let ghSyncedAt = 0;      // savedAt der zuletzt mit GitHub abgeglichenen Daten
+let ghLastCheck = 0;
 
 function ghConfigured() { return !!(ghSettings && ghSettings.token); }
 function ghRepoId() { return ghSettings ? `${ghSettings.owner}/${ghSettings.repo}` : ''; }
@@ -1080,15 +1095,16 @@ async function ghFetchFile() {
     return { file: JSON.parse(base64ToUtf8(json.content)), sha: json.sha };
 }
 
-async function ghPutFile(fileObj, retry = true) {
+// Fehler, wenn die Datei auf GitHub inzwischen von einem anderen Gerät geändert wurde
+class GhConflictError extends Error {}
+
+async function ghPutFile(fileObj) {
     const body = { message: `Dienstplan gespeichert ${new Date().toLocaleString('de-DE')}`, content: utf8ToBase64(JSON.stringify(fileObj)) };
     if (ghSha) body.sha = ghSha;
     const res = await fetch(ghUrl(), { method: 'PUT', headers: { ...ghHeaders(), 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    if ((res.status === 409 || res.status === 422) && retry) {
-        // Version auf GitHub hat sich geändert – aktuelle Version holen und erneut speichern
-        const cur = await ghFetchFile();
-        ghSha = cur.sha;
-        return ghPutFile(fileObj, false);
+    if (res.status === 409 || res.status === 422) {
+        // Nicht überschreiben – der Benutzer entscheidet (siehe ghShowConflict)
+        throw new GhConflictError('Daten wurden auf einem anderen Gerät geändert');
     }
     if (res.status === 401) throw new Error('Token ungültig oder abgelaufen');
     if (res.status === 403 || res.status === 404) throw new Error('Token hat keine Schreibrechte');
@@ -1210,15 +1226,84 @@ async function ghUpload() {
     if (!ghKey) return;
     ghState = 'syncing'; renderGitHubStatus();
     try {
+        const savedAt = data.savedAt;
         await ghPutFile(await ghBuildFile());
+        ghSyncedAt = savedAt;
         ghLastSync = new Date();
         ghState = 'connected';
     } catch (err) {
+        if (err instanceof GhConflictError) { ghShowConflict(); return; }
         ghState = 'error';
         showToast('⚠️ GitHub: ' + err.message, 'error');
     }
     renderGitHubStatus();
 }
+
+// ---------- Änderungen von einem anderen Gerät ----------
+// Fremde Daten übernehmen (ersetzt die Daten in diesem Browser)
+async function ghApplyRemote(file, sha) {
+    const remote = await ghReadFile(file);
+    if (remote.employees) data.employees = remote.employees;
+    data = { ...data, ...remote, plans: remote.plans, ghLinked: ghRepoId() };
+    normalizeLoadedPlans();
+    saveLocalOnly();
+    updateMonthLabel();
+    renderAll();
+    ghSha = sha;
+    ghSyncedAt = data.savedAt || 0;
+    ghLastSync = new Date();
+    ghState = 'connected';
+    renderGitHubStatus();
+}
+
+function ghHasUnsyncedChanges() {
+    return (data.savedAt || 0) > ghSyncedAt;
+}
+
+function ghShowConflict() {
+    clearTimeout(ghTimer);
+    ghState = 'conflict';
+    renderGitHubStatus();
+    openModal('ghConflictModal');
+}
+
+// Variante 1: Daten des anderen Geräts laden (eigene, nicht hochgeladene Änderungen verwerfen)
+async function ghResolveLoadRemote() {
+    closeModal('ghConflictModal');
+    try {
+        const { file, sha } = await ghFetchFile();
+        if (file) await ghApplyRemote(file, sha);
+        showToast('Daten vom anderen Gerät geladen', 'success');
+    } catch (err) { ghState = 'error'; showToast('⚠️ ' + err.message, 'error'); renderGitHubStatus(); }
+}
+
+// Variante 2: eigene Daten behalten (Änderungen des anderen Geräts überschreiben)
+async function ghResolveKeepMine() {
+    closeModal('ghConflictModal');
+    try {
+        const { sha } = await ghFetchFile();
+        ghSha = sha;
+        await ghUpload();
+        if (ghState === 'connected') showToast('Eigene Daten gespeichert', 'success');
+    } catch (err) { ghState = 'error'; showToast('⚠️ ' + err.message, 'error'); renderGitHubStatus(); }
+}
+
+// Beim Zurückkehren zur App prüfen, ob ein anderes Gerät etwas geändert hat
+async function ghCheckRemote() {
+    if (!ghKey || ghState === 'syncing' || ghState === 'conflict') return;
+    if (Date.now() - ghLastCheck < 15000) return;
+    ghLastCheck = Date.now();
+    try {
+        const { file, sha } = await ghFetchFile();
+        if (!file || sha === ghSha) return;
+        if (ghHasUnsyncedChanges()) { ghShowConflict(); return; }
+        await ghApplyRemote(file, sha);
+        showToast('Neue Daten vom anderen Gerät geladen', 'success');
+    } catch (err) { /* still – beim nächsten Speichern wird erneut geprüft */ }
+}
+
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') ghCheckRemote(); });
+window.addEventListener('focus', () => ghCheckRemote());
 
 // Wird von saveData() aufgerufen – kurz warten, damit viele Klicks nur 1x hochladen
 function scheduleGitHubSync() {
@@ -1258,6 +1343,7 @@ async function unlockGitHub() {
             ghSha = null;
             if (!data.savedAt) data.savedAt = Date.now();
             await ghPutFile(await ghBuildFile());
+            ghSyncedAt = data.savedAt;
             ghNewStorage = false;
             ghLastSync = new Date();
             ghState = 'connected';
@@ -1276,14 +1362,7 @@ async function unlockGitHub() {
             // Repository verbunden waren – sonst würden z. B. Beispieldaten die echten überschreiben.
             const linked = data.ghLinked === ghRepoId();
             if (!linked || (remote.savedAt || 0) >= (data.savedAt || 0)) {
-                if (remote.employees) data.employees = remote.employees;
-                data = { ...data, ...remote, plans: remote.plans, ghLinked: ghRepoId() };
-                normalizeLoadedPlans();
-                saveLocalOnly();
-                updateMonthLabel();
-                renderAll();
-                ghLastSync = new Date();
-                ghState = 'connected';
+                await ghApplyRemote(file, sha);
                 showToast('Daten von GitHub geladen', 'success');
             } else {
                 // Im Browser gibt es neuere Änderungen → hochladen
@@ -1362,7 +1441,9 @@ function renderGitHubStatus() {
     } else {
         const icon = ghState === 'syncing' ? '⏳' : ghState === 'error' ? '⚠️' : '☁️';
         const text = ghState === 'syncing' ? 'Speichere…' : ghState === 'error' ? 'Fehler' : `✓${time ? ' · ' + time : ''}`;
-        barHtml = ghState === 'error'
+        barHtml = ghState === 'conflict'
+            ? `<button class="df-warn" onclick="openModal('ghConflictModal')">⚠️ Anderes Gerät hat geändert</button>`
+            : ghState === 'error'
             ? `<button class="df-warn" onclick="ghUpload()">⚠️ GitHub: erneut speichern</button>`
             : `<span class="df-ok">${icon} GitHub ${text}</span>`;
         cardHtml = `<div class="info-box">Verbunden mit <b>${repo}</b>. Jede Änderung wird automatisch verschlüsselt gespeichert${time ? ' (zuletzt ' + time + ')' : ''}.</div>
@@ -2279,7 +2360,7 @@ function hasAnyAssignment(plan, emp, d) {
 let prevMonthCarry = null;
 
 function getPrevMonthCarry() {
-    const res = { lastSpaet: new Set(), nightLastDay: new Set(), nightSecondLastDay: new Set() };
+    const res = { lastSpaet: new Set(), nightLastDay: new Set(), nightSecondLastDay: new Set(), trailingWork: new Map() };
     const prevMk = addMonths(monthKey(), -1);
     const prev = data.plans && data.plans[prevMk] && data.plans[prevMk].plan;
     if (!prev) return res;
@@ -2289,7 +2370,32 @@ function getPrevMonthCarry() {
     for (const id of nightOf(last)) if (id) res.nightLastDay.add(id);
     for (const id of nightOf(last - 1)) if (id && !res.nightLastDay.has(id)) res.nightSecondLastDay.add(id);
     if (prev[`${last}_Spaet`]) res.lastSpaet.add(prev[`${last}_Spaet`]);
+    // Arbeitstage am Stück am Ende des Vormonats
+    const shifts = Object.keys(SHIFT_TYPES);
+    const ids = new Set(Object.values(prev).filter(v => typeof v === 'string'));
+    for (const id of ids) {
+        let n = 0;
+        for (let d = last; d >= 1 && shifts.some(s => prev[`${d}_${s}`] === id); d--) n++;
+        if (n) res.trailingWork.set(id, n);
+    }
     return res;
+}
+
+// Hat der Mitarbeiter an Tag d einen Dienst (kein AZV/Urlaub)?
+function worksOn(plan, emp, d) {
+    for (const s of Object.keys(SHIFT_TYPES)) if (plan[`${d}_${s}`] === emp) return true;
+    return false;
+}
+
+// Würde ein Dienst an Tag d zu mehr als MAX_CONSECUTIVE_WORKDAYS Arbeitstagen am Stück führen?
+function tooManyInARow(plan, emp, d) {
+    let before = 0;
+    let x = d - 1;
+    while (x >= 1 && worksOn(plan, emp, x)) { before++; x--; }
+    if (x === 0 && prevMonthCarry) before += prevMonthCarry.trailingWork.get(emp) || 0;
+    let after = 0;
+    for (let y = d + 1; worksOn(plan, emp, y); y++) after++;
+    return before + 1 + after > MAX_CONSECUTIVE_WORKDAYS;
 }
 
 function canWork(emp, d, shift, plan, mustAZV, canSpaetOrAZV, holidays) {
@@ -2313,6 +2419,7 @@ function canWork(emp, d, shift, plan, mustAZV, canSpaetOrAZV, holidays) {
     if (mustAZV[emp]?.has(d) && shift !== 'Nacht' && shift !== 'WE_Nacht') return false;
     if (canSpaetOrAZV[emp]?.has(d) && shift !== 'Spaet') return false;
     if (hasAnyAssignment(plan, emp, d)) return false;
+    if (tooManyInARow(plan, emp, d)) return false;
     if (d > 1 && plan[`${d-1}_Spaet`] === emp && (shift === 'Frueh' || shift === 'Frueh2' || shift === 'WE_Tag')) return false;
     // Nachtdienst nicht, wenn danach schon ein Tagdienst eingetragen ist (z. B. aus Wunsch):
     // Tag danach muss frei sein, übernächster Tag nur Spät oder frei

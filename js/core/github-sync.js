@@ -18,6 +18,8 @@ let ghState = 'off';     // off | locked | syncing | connected | error
 let ghLastSync = null;
 let ghTimer = null;
 let ghNewStorage = false;
+let ghSyncedAt = 0;      // savedAt der zuletzt mit GitHub abgeglichenen Daten
+let ghLastCheck = 0;
 
 function ghConfigured() { return !!(ghSettings && ghSettings.token); }
 function ghRepoId() { return ghSettings ? `${ghSettings.owner}/${ghSettings.repo}` : ''; }
@@ -56,15 +58,16 @@ async function ghFetchFile() {
     return { file: JSON.parse(base64ToUtf8(json.content)), sha: json.sha };
 }
 
-async function ghPutFile(fileObj, retry = true) {
+// Fehler, wenn die Datei auf GitHub inzwischen von einem anderen Gerät geändert wurde
+class GhConflictError extends Error {}
+
+async function ghPutFile(fileObj) {
     const body = { message: `Dienstplan gespeichert ${new Date().toLocaleString('de-DE')}`, content: utf8ToBase64(JSON.stringify(fileObj)) };
     if (ghSha) body.sha = ghSha;
     const res = await fetch(ghUrl(), { method: 'PUT', headers: { ...ghHeaders(), 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    if ((res.status === 409 || res.status === 422) && retry) {
-        // Version auf GitHub hat sich geändert – aktuelle Version holen und erneut speichern
-        const cur = await ghFetchFile();
-        ghSha = cur.sha;
-        return ghPutFile(fileObj, false);
+    if (res.status === 409 || res.status === 422) {
+        // Nicht überschreiben – der Benutzer entscheidet (siehe ghShowConflict)
+        throw new GhConflictError('Daten wurden auf einem anderen Gerät geändert');
     }
     if (res.status === 401) throw new Error('Token ungültig oder abgelaufen');
     if (res.status === 403 || res.status === 404) throw new Error('Token hat keine Schreibrechte');
@@ -186,15 +189,84 @@ async function ghUpload() {
     if (!ghKey) return;
     ghState = 'syncing'; renderGitHubStatus();
     try {
+        const savedAt = data.savedAt;
         await ghPutFile(await ghBuildFile());
+        ghSyncedAt = savedAt;
         ghLastSync = new Date();
         ghState = 'connected';
     } catch (err) {
+        if (err instanceof GhConflictError) { ghShowConflict(); return; }
         ghState = 'error';
         showToast('⚠️ GitHub: ' + err.message, 'error');
     }
     renderGitHubStatus();
 }
+
+// ---------- Änderungen von einem anderen Gerät ----------
+// Fremde Daten übernehmen (ersetzt die Daten in diesem Browser)
+async function ghApplyRemote(file, sha) {
+    const remote = await ghReadFile(file);
+    if (remote.employees) data.employees = remote.employees;
+    data = { ...data, ...remote, plans: remote.plans, ghLinked: ghRepoId() };
+    normalizeLoadedPlans();
+    saveLocalOnly();
+    updateMonthLabel();
+    renderAll();
+    ghSha = sha;
+    ghSyncedAt = data.savedAt || 0;
+    ghLastSync = new Date();
+    ghState = 'connected';
+    renderGitHubStatus();
+}
+
+function ghHasUnsyncedChanges() {
+    return (data.savedAt || 0) > ghSyncedAt;
+}
+
+function ghShowConflict() {
+    clearTimeout(ghTimer);
+    ghState = 'conflict';
+    renderGitHubStatus();
+    openModal('ghConflictModal');
+}
+
+// Variante 1: Daten des anderen Geräts laden (eigene, nicht hochgeladene Änderungen verwerfen)
+async function ghResolveLoadRemote() {
+    closeModal('ghConflictModal');
+    try {
+        const { file, sha } = await ghFetchFile();
+        if (file) await ghApplyRemote(file, sha);
+        showToast('Daten vom anderen Gerät geladen', 'success');
+    } catch (err) { ghState = 'error'; showToast('⚠️ ' + err.message, 'error'); renderGitHubStatus(); }
+}
+
+// Variante 2: eigene Daten behalten (Änderungen des anderen Geräts überschreiben)
+async function ghResolveKeepMine() {
+    closeModal('ghConflictModal');
+    try {
+        const { sha } = await ghFetchFile();
+        ghSha = sha;
+        await ghUpload();
+        if (ghState === 'connected') showToast('Eigene Daten gespeichert', 'success');
+    } catch (err) { ghState = 'error'; showToast('⚠️ ' + err.message, 'error'); renderGitHubStatus(); }
+}
+
+// Beim Zurückkehren zur App prüfen, ob ein anderes Gerät etwas geändert hat
+async function ghCheckRemote() {
+    if (!ghKey || ghState === 'syncing' || ghState === 'conflict') return;
+    if (Date.now() - ghLastCheck < 15000) return;
+    ghLastCheck = Date.now();
+    try {
+        const { file, sha } = await ghFetchFile();
+        if (!file || sha === ghSha) return;
+        if (ghHasUnsyncedChanges()) { ghShowConflict(); return; }
+        await ghApplyRemote(file, sha);
+        showToast('Neue Daten vom anderen Gerät geladen', 'success');
+    } catch (err) { /* still – beim nächsten Speichern wird erneut geprüft */ }
+}
+
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') ghCheckRemote(); });
+window.addEventListener('focus', () => ghCheckRemote());
 
 // Wird von saveData() aufgerufen – kurz warten, damit viele Klicks nur 1x hochladen
 function scheduleGitHubSync() {
@@ -234,6 +306,7 @@ async function unlockGitHub() {
             ghSha = null;
             if (!data.savedAt) data.savedAt = Date.now();
             await ghPutFile(await ghBuildFile());
+            ghSyncedAt = data.savedAt;
             ghNewStorage = false;
             ghLastSync = new Date();
             ghState = 'connected';
@@ -252,14 +325,7 @@ async function unlockGitHub() {
             // Repository verbunden waren – sonst würden z. B. Beispieldaten die echten überschreiben.
             const linked = data.ghLinked === ghRepoId();
             if (!linked || (remote.savedAt || 0) >= (data.savedAt || 0)) {
-                if (remote.employees) data.employees = remote.employees;
-                data = { ...data, ...remote, plans: remote.plans, ghLinked: ghRepoId() };
-                normalizeLoadedPlans();
-                saveLocalOnly();
-                updateMonthLabel();
-                renderAll();
-                ghLastSync = new Date();
-                ghState = 'connected';
+                await ghApplyRemote(file, sha);
                 showToast('Daten von GitHub geladen', 'success');
             } else {
                 // Im Browser gibt es neuere Änderungen → hochladen
@@ -338,7 +404,9 @@ function renderGitHubStatus() {
     } else {
         const icon = ghState === 'syncing' ? '⏳' : ghState === 'error' ? '⚠️' : '☁️';
         const text = ghState === 'syncing' ? 'Speichere…' : ghState === 'error' ? 'Fehler' : `✓${time ? ' · ' + time : ''}`;
-        barHtml = ghState === 'error'
+        barHtml = ghState === 'conflict'
+            ? `<button class="df-warn" onclick="openModal('ghConflictModal')">⚠️ Anderes Gerät hat geändert</button>`
+            : ghState === 'error'
             ? `<button class="df-warn" onclick="ghUpload()">⚠️ GitHub: erneut speichern</button>`
             : `<span class="df-ok">${icon} GitHub ${text}</span>`;
         cardHtml = `<div class="info-box">Verbunden mit <b>${repo}</b>. Jede Änderung wird automatisch verschlüsselt gespeichert${time ? ' (zuletzt ' + time + ')' : ''}.</div>
