@@ -220,6 +220,23 @@ body.app-locked header, body.app-locked main, body.app-locked nav, body.app-lock
 
 /* RTH (Hubschrauber) */
 .plan-cell.rth { background: #fee2e2; color: #991b1b; font-weight: 700; font-size: 9px; }
+
+/* Druck / PDF */
+.print-only { display: none; }
+@media print {
+    @page { size: A4 landscape; margin: 8mm; }
+    body { background: white !important; }
+    header, nav.tabs, .toast, .modal-overlay, .app-banner, .no-print, #statsGrid { display: none !important; }
+    .page { display: none !important; }
+    #page-plan { display: block !important; }
+    .print-only { display: inline; }
+    .card { box-shadow: none !important; border: none !important; padding: 0 !important; margin: 0 0 6mm 0 !important; break-inside: avoid; }
+    .plan-wrapper { overflow: visible !important; }
+    .plan-table { font-size: 8px !important; }
+    .plan-table td, .plan-table th { padding: 1px 2px !important; }
+    * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    body.app-locked main { display: none !important; }
+}
 </style>
 </head>
 <body>
@@ -237,6 +254,8 @@ body.app-locked header, body.app-locked main, body.app-locked nav, body.app-lock
             </div>
             <button class="action-btn btn-generate" onclick="generatePlan()">🎲 Generieren</button>
             <button class="action-btn btn-export" onclick="exportExcel()">📊 Excel</button>
+            <button class="action-btn btn-export" onclick="printPlan()" title="Drucken / PDF">🖨️</button>
+            <button class="action-btn btn-export" id="undoBtn" onclick="undo()" title="Letzte Änderung rückgängig" disabled style="opacity:0.4">↩️</button>
         </div>
     </header>
 
@@ -251,7 +270,10 @@ body.app-locked header, body.app-locked main, body.app-locked nav, body.app-lock
         <div id="page-plan" class="page active">
             <div id="statsGrid" class="stats-grid"></div>
             <div class="card">
-                <div class="card-title">📅 Dienstplan</div>
+                <div class="card-title" style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+                    <span>📅 Dienstplan <span id="printMonth" class="print-only"></span> <span id="planLockBadge"></span></span>
+                    <button class="btn btn-secondary no-print" style="width:auto;padding:6px 12px;font-size:13px" id="lockMonthBtn" onclick="toggleMonthLock()">🔒 Abschließen</button>
+                </div>
                 <div class="plan-wrapper"><div id="planGrid"></div></div>
             </div>
             <div class="card">
@@ -313,6 +335,8 @@ body.app-locked header, body.app-locked main, body.app-locked nav, body.app-lock
                             <option value="KEIN_Spaet">❌ KEIN Spät</option>
                             <option value="KEIN_Nacht">❌ KEIN Nacht</option>
                             <option value="KEIN_WE">❌ KEIN Wochenende</option>
+                        </optgroup>
+                        <optgroup label="🚁 Termin">
                             <option value="RTH">🚁 RTH (Hubschrauber)</option>
                         </optgroup>
                     </select></div>
@@ -322,6 +346,15 @@ body.app-locked header, body.app-locked main, body.app-locked nav, body.app-lock
                     <div id="wishCalendar" class="calendar-grid"></div>
                 </div>
                 <button class="btn btn-primary" onclick="addWish()">+ Wunsch speichern</button>
+                <div class="form-group" style="margin-top:16px">
+                    <label class="form-label">… oder Zeitraum (auch über Monatsgrenzen)</label>
+                    <div class="form-row">
+                        <div class="form-group"><label class="form-label">von</label><input type="date" class="form-input" id="wishFrom"></div>
+                        <div class="form-group"><label class="form-label">bis</label><input type="date" class="form-input" id="wishTo"></div>
+                    </div>
+                    <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-bottom:10px"><input type="checkbox" id="wishSkipWE" checked> Wochenenden und Feiertage überspringen</label>
+                    <button class="btn btn-secondary" style="width:100%" onclick="addWishRange()">+ Zeitraum speichern</button>
+                </div>
             </div>
             
             <div class="card">
@@ -551,6 +584,30 @@ function removeSaalData() {
 function hasPlanForCurrentMonth() {
     return !!(data.plans && data.plans[monthKey()]);
 }
+
+// ---------- Abgeschlossene Monate ----------
+// Ein abgeschlossener Monat kann nicht neu generiert oder im Plan geändert werden.
+function isMonthLocked(mk = monthKey()) {
+    return !!(data.lockedMonths && data.lockedMonths[mk]);
+}
+
+function toggleMonthLock() {
+    const mk = monthKey();
+    if (!data.lockedMonths) data.lockedMonths = {};
+    if (isMonthLocked(mk)) {
+        askConfirm('Monat wieder öffnen?', `${MONTHS[data.currentMonth - 1]} ${data.currentYear} wieder zum Bearbeiten freigeben?`, 'Freigeben', () => {
+            delete data.lockedMonths[mk]; saveData(); renderPlan(); showToast('Monat freigegeben', 'success');
+        });
+    } else {
+        if (!data.currentPlan) { showToast('Kein Plan zum Abschließen', 'error'); return; }
+        data.lockedMonths[mk] = true; saveData(); renderPlan(); showToast('Monat abgeschlossen 🔒', 'success');
+    }
+}
+
+function guardLocked() {
+    if (isMonthLocked()) { showToast(`🔒 ${MONTHS[data.currentMonth - 1]} ${data.currentYear} ist abgeschlossen`, 'error'); return true; }
+    return false;
+}
 </script>
     <script>
 // Mitarbeiter-Modell: feste IDs und Gültigkeit pro Monat
@@ -724,8 +781,58 @@ function pruneOldData(today = new Date()) {
 const STORAGE_KEY = 'dienstplaner_v15';
 let storageWarned = false;
 
-function saveData() {
+// ---------- Rückgängig ----------
+// Vor jeder inhaltlichen Änderung wird der vorherige Stand gemerkt (max. 30 Schritte,
+// nur in dieser Sitzung). Monatswechsel zählen nicht als Änderung.
+const UNDO_MAX = 30;
+let undoStack = [];
+let lastSnapshot = null;
+
+function contentSnapshot() {
+    const { currentYear, currentMonth, currentPlan, currentStats, savedAt, ghLinked, ...rest } = data;
+    return JSON.stringify(rest);
+}
+
+function resetUndo() {
+    undoStack = [];
+    lastSnapshot = contentSnapshot();
+    updateUndoButton();
+}
+
+function updateUndoButton() {
+    const b = document.getElementById('undoBtn');
+    if (!b) return;
+    b.disabled = undoStack.length === 0;
+    b.style.opacity = undoStack.length ? '' : 0.4;
+    b.title = undoStack.length ? `Rückgängig (${undoStack.length})` : 'Nichts rückgängig zu machen';
+}
+
+function undo() {
+    if (!undoStack.length) { showToast('Nichts rückgängig zu machen'); return; }
+    if (typeof generatingMonth !== 'undefined' && generatingMonth) return;
+    const prev = JSON.parse(undoStack.pop());
+    const view = { currentYear: data.currentYear, currentMonth: data.currentMonth };
+    data = { ...prev, ...view, savedAt: data.savedAt, ghLinked: data.ghLinked };
+    loadCurrentPlan();
+    lastSnapshot = contentSnapshot();
+    saveData(true);
+    updateMonthLabel(); renderAll();
+    if (typeof renderWishes === 'function' && document.getElementById('page-wishes')?.classList.contains('active')) renderWishes();
+    if (typeof renderRules === 'function' && document.getElementById('page-rules')?.classList.contains('active')) renderRules();
+    showToast('↩️ Rückgängig gemacht', 'success');
+}
+
+function saveData(fromUndo = false) {
     if (typeof storeCurrentPlan === 'function') storeCurrentPlan();
+    if (!fromUndo && lastSnapshot !== null) {
+        const snap = contentSnapshot();
+        if (snap !== lastSnapshot) {
+            undoStack.push(lastSnapshot);
+            if (undoStack.length > UNDO_MAX) undoStack.shift();
+            lastSnapshot = snap;
+        }
+    }
+    updateUndoButton();
     data.savedAt = Date.now();
     saveLocalOnly();
     if (typeof scheduleGitHubSync === 'function') scheduleGitHubSync();
@@ -1071,6 +1178,7 @@ async function ghApplyRemote(file, sha) {
     ghLastSync = new Date();
     ghState = 'connected';
     ghRememberLock();
+    resetUndo();
     renderGitHubStatus();
 }
 
@@ -1514,6 +1622,12 @@ function showBanner(msg) {
     b.innerHTML = `<span>${msg}</span><button onclick="this.parentElement.style.display='none'" title="Schließen">✕</button>`;
     b.style.display = 'flex';
 }
+// Drucken / als PDF speichern (Plan-Ansicht, Querformat)
+function printPlan() {
+    showPage('plan', document.querySelectorAll('.tab')[0]);
+    if (!data.currentPlan) { showToast('Kein Plan zum Drucken', 'error'); return; }
+    setTimeout(() => window.print(), 100);
+}
 function openModal(id) { document.getElementById(id).classList.add('active'); }
 function closeModal(id) { document.getElementById(id).classList.remove('active'); }
 function updateMonthLabel() { document.getElementById('monthLabel').textContent = `${MONTHS[data.currentMonth - 1].substring(0,3)} ${data.currentYear}`; }
@@ -1659,9 +1773,9 @@ function removeEmployeeFrom(e, mk) {
         }
     };
     for (const [pmk, p] of Object.entries(data.plans || {})) {
-        if (pmk >= mk) { clearPlan(p.plan); if (p.stats) delete p.stats[id]; }
+        if (pmk >= mk && !isMonthLocked(pmk)) { clearPlan(p.plan); if (p.stats) delete p.stats[id]; }
     }
-    if (data.currentPlan && monthKey() >= mk) { clearPlan(data.currentPlan); recalcStats(); }
+    if (data.currentPlan && monthKey() >= mk && !isMonthLocked()) { clearPlan(data.currentPlan); recalcStats(); }
     // Wünsche ab diesem Monat entfernen
     for (const dk of Object.keys(data.wishes || {})) {
         const [y, m] = dk.split('-').map(Number);
@@ -2010,6 +2124,38 @@ function renderWishList() {
 }
 
 function deleteWish(dk, emp) { if (data.wishes[dk]) { delete data.wishes[dk][emp]; if (Object.keys(data.wishes[dk]).length === 0) delete data.wishes[dk]; } saveData(); renderWishes(); }
+
+// Wunsch für einen Zeitraum (z. B. Urlaub 28.12.–10.01.)
+function addWishRange() {
+    const emp = document.getElementById('wishEmp').value;
+    const type = document.getElementById('wishType').value;
+    const from = document.getElementById('wishFrom').value;
+    const to = document.getElementById('wishTo').value;
+    if (!emp) { showToast('Mitarbeiter wählen!', 'error'); return; }
+    if (!from || !to) { showToast('Von und bis wählen!', 'error'); return; }
+    const [fy, fm, fd] = from.split('-').map(Number);
+    const [ty, tm, td] = to.split('-').map(Number);
+    let cur = new Date(fy, fm - 1, fd);
+    const end = new Date(ty, tm - 1, td);
+    if (end < cur) { showToast('„bis“ liegt vor „von“!', 'error'); return; }
+    if ((end - cur) / 86400000 > 366) { showToast('Höchstens 1 Jahr!', 'error'); return; }
+    const skip = document.getElementById('wishSkipWE').checked;
+    let n = 0;
+    while (cur <= end) {
+        const y = cur.getFullYear(), m = cur.getMonth() + 1, d = cur.getDate();
+        const iso = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        const we = cur.getDay() === 0 || cur.getDay() === 6 || getHolidays(y).has(iso);
+        if (!(skip && we)) {
+            const dk = `${y}-${m}-${d}`;
+            if (!data.wishes[dk]) data.wishes[dk] = {};
+            data.wishes[dk][emp] = type;
+            n++;
+        }
+        cur.setDate(cur.getDate() + 1);
+    }
+    saveData(); renderWishes();
+    showToast(`${n} Tage gespeichert (${label(type)})`, 'success');
+}
 </script>
     <script>
 // Reiter Regeln: Dauerregeln
@@ -2052,6 +2198,7 @@ let generatingMonth = null;
 
 function generatePlan() {
     if (generatingMonth) return;
+    if (guardLocked()) return;
     const target = { y: data.currentYear, m: data.currentMonth };
     if (data.currentPlan) {
         askConfirm('Plan neu erstellen?', `Für ${MONTHS[target.m - 1]} ${target.y} gibt es schon einen Plan. Neu generieren? Manuelle Änderungen gehen verloren.`, 'Neu generieren', () => runGeneratePlan(target));
@@ -2610,6 +2757,13 @@ function buildNightSequences(days, holidays, plan) {
 // Anzeige des Plans und der Statistik
 // ========== RENDER PLAN ==========
 function renderPlan() {
+    const locked = isMonthLocked();
+    const badge = document.getElementById('planLockBadge');
+    if (badge) badge.innerHTML = locked ? '<span class="badge" style="background:#e2e8f0">🔒 abgeschlossen</span>' : '';
+    const lb = document.getElementById('lockMonthBtn');
+    if (lb) lb.textContent = locked ? '🔓 Freigeben' : '🔒 Abschließen';
+    const pm = document.getElementById('printMonth');
+    if (pm) pm.textContent = `– ${MONTHS[data.currentMonth - 1]} ${data.currentYear}`;
     if (!data.currentPlan) {
         document.getElementById('planGrid').innerHTML = '<div style="text-align:center;padding:40px;color:var(--text-muted)">Noch kein Plan. Tippe auf „Generieren“.</div>';
         document.getElementById('statsGrid').innerHTML = '';
@@ -2724,6 +2878,7 @@ function renderPlan() {
     <script>
 // Manuelle Änderung einer Zelle im Plan
 function openEditByEmp(empId, d) {
+    if (guardLocked()) return;
     const plan = data.currentPlan || {};
     const isWE = isWEorHoliday(d, getHolidays(data.currentYear));
     const dk = `${data.currentYear}-${data.currentMonth}-${d}`;
@@ -2771,6 +2926,7 @@ function openEditByEmp(empId, d) {
 }
 
 function assignToEmp(empId, d, shift) {
+    if (guardLocked()) return;
     if (!data.currentPlan) data.currentPlan = {};
     const isWE = isWEorHoliday(d, getHolidays(data.currentYear));
     const allShifts = isWE ? ['WE_Tag', 'WE_Nacht'] : ['Frueh', 'Frueh2', 'Spaet', 'Nacht'];
@@ -2817,7 +2973,7 @@ function recalcStatsFrom(mk) {
     storeCurrentPlan();
     const y0 = data.currentYear, m0 = data.currentMonth;
     for (const pmk of Object.keys(data.plans || {}).sort()) {
-        if (pmk < mk) continue;
+        if (pmk < mk || isMonthLocked(pmk)) continue;
         const [y, m] = pmk.split('-').map(Number);
         data.currentYear = y; data.currentMonth = m;
         loadCurrentPlan();
@@ -2984,6 +3140,7 @@ function init() {
     if (migrated || pruned) saveLocalOnly();
     updateMonthLabel();
     renderAll();
+    resetUndo();
     initGitHub();
 }
 

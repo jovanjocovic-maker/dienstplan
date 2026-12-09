@@ -1,6 +1,13 @@
 // Anzeige des Plans und der Statistik
 // ========== RENDER PLAN ==========
 function renderPlan() {
+    const locked = isMonthLocked();
+    const badge = document.getElementById('planLockBadge');
+    if (badge) badge.innerHTML = locked ? '<span class="badge" style="background:#e2e8f0">🔒 abgeschlossen</span>' : '';
+    const lb = document.getElementById('lockMonthBtn');
+    if (lb) lb.textContent = locked ? '🔓 Freigeben' : '🔒 Abschließen';
+    const pm = document.getElementById('printMonth');
+    if (pm) pm.textContent = `– ${MONTHS[data.currentMonth - 1]} ${data.currentYear}`;
     if (!data.currentPlan) {
         document.getElementById('planGrid').innerHTML = '<div style="text-align:center;padding:40px;color:var(--text-muted)">Noch kein Plan. Tippe auf „Generieren“.</div>';
         document.getElementById('statsGrid').innerHTML = '';

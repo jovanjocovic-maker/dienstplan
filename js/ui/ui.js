@@ -7,6 +7,12 @@ function showBanner(msg) {
     b.innerHTML = `<span>${msg}</span><button onclick="this.parentElement.style.display='none'" title="Schließen">✕</button>`;
     b.style.display = 'flex';
 }
+// Drucken / als PDF speichern (Plan-Ansicht, Querformat)
+function printPlan() {
+    showPage('plan', document.querySelectorAll('.tab')[0]);
+    if (!data.currentPlan) { showToast('Kein Plan zum Drucken', 'error'); return; }
+    setTimeout(() => window.print(), 100);
+}
 function openModal(id) { document.getElementById(id).classList.add('active'); }
 function closeModal(id) { document.getElementById(id).classList.remove('active'); }
 function updateMonthLabel() { document.getElementById('monthLabel').textContent = `${MONTHS[data.currentMonth - 1].substring(0,3)} ${data.currentYear}`; }

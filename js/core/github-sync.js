@@ -219,6 +219,7 @@ async function ghApplyRemote(file, sha) {
     ghLastSync = new Date();
     ghState = 'connected';
     ghRememberLock();
+    resetUndo();
     renderGitHubStatus();
 }
 

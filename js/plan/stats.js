@@ -6,7 +6,7 @@ function recalcStatsFrom(mk) {
     storeCurrentPlan();
     const y0 = data.currentYear, m0 = data.currentMonth;
     for (const pmk of Object.keys(data.plans || {}).sort()) {
-        if (pmk < mk) continue;
+        if (pmk < mk || isMonthLocked(pmk)) continue;
         const [y, m] = pmk.split('-').map(Number);
         data.currentYear = y; data.currentMonth = m;
         loadCurrentPlan();

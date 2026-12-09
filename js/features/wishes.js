@@ -58,3 +58,35 @@ function renderWishList() {
 }
 
 function deleteWish(dk, emp) { if (data.wishes[dk]) { delete data.wishes[dk][emp]; if (Object.keys(data.wishes[dk]).length === 0) delete data.wishes[dk]; } saveData(); renderWishes(); }
+
+// Wunsch für einen Zeitraum (z. B. Urlaub 28.12.–10.01.)
+function addWishRange() {
+    const emp = document.getElementById('wishEmp').value;
+    const type = document.getElementById('wishType').value;
+    const from = document.getElementById('wishFrom').value;
+    const to = document.getElementById('wishTo').value;
+    if (!emp) { showToast('Mitarbeiter wählen!', 'error'); return; }
+    if (!from || !to) { showToast('Von und bis wählen!', 'error'); return; }
+    const [fy, fm, fd] = from.split('-').map(Number);
+    const [ty, tm, td] = to.split('-').map(Number);
+    let cur = new Date(fy, fm - 1, fd);
+    const end = new Date(ty, tm - 1, td);
+    if (end < cur) { showToast('„bis“ liegt vor „von“!', 'error'); return; }
+    if ((end - cur) / 86400000 > 366) { showToast('Höchstens 1 Jahr!', 'error'); return; }
+    const skip = document.getElementById('wishSkipWE').checked;
+    let n = 0;
+    while (cur <= end) {
+        const y = cur.getFullYear(), m = cur.getMonth() + 1, d = cur.getDate();
+        const iso = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        const we = cur.getDay() === 0 || cur.getDay() === 6 || getHolidays(y).has(iso);
+        if (!(skip && we)) {
+            const dk = `${y}-${m}-${d}`;
+            if (!data.wishes[dk]) data.wishes[dk] = {};
+            data.wishes[dk][emp] = type;
+            n++;
+        }
+        cur.setDate(cur.getDate() + 1);
+    }
+    saveData(); renderWishes();
+    showToast(`${n} Tage gespeichert (${label(type)})`, 'success');
+}

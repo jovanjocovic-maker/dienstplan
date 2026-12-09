@@ -185,3 +185,20 @@ body.app-locked header, body.app-locked main, body.app-locked nav, body.app-lock
 
 /* RTH (Hubschrauber) */
 .plan-cell.rth { background: #fee2e2; color: #991b1b; font-weight: 700; font-size: 9px; }
+
+/* Druck / PDF */
+.print-only { display: none; }
+@media print {
+    @page { size: A4 landscape; margin: 8mm; }
+    body { background: white !important; }
+    header, nav.tabs, .toast, .modal-overlay, .app-banner, .no-print, #statsGrid { display: none !important; }
+    .page { display: none !important; }
+    #page-plan { display: block !important; }
+    .print-only { display: inline; }
+    .card { box-shadow: none !important; border: none !important; padding: 0 !important; margin: 0 0 6mm 0 !important; break-inside: avoid; }
+    .plan-wrapper { overflow: visible !important; }
+    .plan-table { font-size: 8px !important; }
+    .plan-table td, .plan-table th { padding: 1px 2px !important; }
+    * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    body.app-locked main { display: none !important; }
+}

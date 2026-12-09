@@ -5,8 +5,58 @@
 const STORAGE_KEY = 'dienstplaner_v15';
 let storageWarned = false;
 
-function saveData() {
+// ---------- Rückgängig ----------
+// Vor jeder inhaltlichen Änderung wird der vorherige Stand gemerkt (max. 30 Schritte,
+// nur in dieser Sitzung). Monatswechsel zählen nicht als Änderung.
+const UNDO_MAX = 30;
+let undoStack = [];
+let lastSnapshot = null;
+
+function contentSnapshot() {
+    const { currentYear, currentMonth, currentPlan, currentStats, savedAt, ghLinked, ...rest } = data;
+    return JSON.stringify(rest);
+}
+
+function resetUndo() {
+    undoStack = [];
+    lastSnapshot = contentSnapshot();
+    updateUndoButton();
+}
+
+function updateUndoButton() {
+    const b = document.getElementById('undoBtn');
+    if (!b) return;
+    b.disabled = undoStack.length === 0;
+    b.style.opacity = undoStack.length ? '' : 0.4;
+    b.title = undoStack.length ? `Rückgängig (${undoStack.length})` : 'Nichts rückgängig zu machen';
+}
+
+function undo() {
+    if (!undoStack.length) { showToast('Nichts rückgängig zu machen'); return; }
+    if (typeof generatingMonth !== 'undefined' && generatingMonth) return;
+    const prev = JSON.parse(undoStack.pop());
+    const view = { currentYear: data.currentYear, currentMonth: data.currentMonth };
+    data = { ...prev, ...view, savedAt: data.savedAt, ghLinked: data.ghLinked };
+    loadCurrentPlan();
+    lastSnapshot = contentSnapshot();
+    saveData(true);
+    updateMonthLabel(); renderAll();
+    if (typeof renderWishes === 'function' && document.getElementById('page-wishes')?.classList.contains('active')) renderWishes();
+    if (typeof renderRules === 'function' && document.getElementById('page-rules')?.classList.contains('active')) renderRules();
+    showToast('↩️ Rückgängig gemacht', 'success');
+}
+
+function saveData(fromUndo = false) {
     if (typeof storeCurrentPlan === 'function') storeCurrentPlan();
+    if (!fromUndo && lastSnapshot !== null) {
+        const snap = contentSnapshot();
+        if (snap !== lastSnapshot) {
+            undoStack.push(lastSnapshot);
+            if (undoStack.length > UNDO_MAX) undoStack.shift();
+            lastSnapshot = snap;
+        }
+    }
+    updateUndoButton();
     data.savedAt = Date.now();
     saveLocalOnly();
     if (typeof scheduleGitHubSync === 'function') scheduleGitHubSync();

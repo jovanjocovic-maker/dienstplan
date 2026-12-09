@@ -109,9 +109,9 @@ function removeEmployeeFrom(e, mk) {
         }
     };
     for (const [pmk, p] of Object.entries(data.plans || {})) {
-        if (pmk >= mk) { clearPlan(p.plan); if (p.stats) delete p.stats[id]; }
+        if (pmk >= mk && !isMonthLocked(pmk)) { clearPlan(p.plan); if (p.stats) delete p.stats[id]; }
     }
-    if (data.currentPlan && monthKey() >= mk) { clearPlan(data.currentPlan); recalcStats(); }
+    if (data.currentPlan && monthKey() >= mk && !isMonthLocked()) { clearPlan(data.currentPlan); recalcStats(); }
     // Wünsche ab diesem Monat entfernen
     for (const dk of Object.keys(data.wishes || {})) {
         const [y, m] = dk.split('-').map(Number);

@@ -26,6 +26,8 @@
             </div>
             <button class="action-btn btn-generate" onclick="generatePlan()">🎲 Generieren</button>
             <button class="action-btn btn-export" onclick="exportExcel()">📊 Excel</button>
+            <button class="action-btn btn-export" onclick="printPlan()" title="Drucken / PDF">🖨️</button>
+            <button class="action-btn btn-export" id="undoBtn" onclick="undo()" title="Letzte Änderung rückgängig" disabled style="opacity:0.4">↩️</button>
         </div>
     </header>
 
@@ -40,7 +42,10 @@
         <div id="page-plan" class="page active">
             <div id="statsGrid" class="stats-grid"></div>
             <div class="card">
-                <div class="card-title">📅 Dienstplan</div>
+                <div class="card-title" style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+                    <span>📅 Dienstplan <span id="printMonth" class="print-only"></span> <span id="planLockBadge"></span></span>
+                    <button class="btn btn-secondary no-print" style="width:auto;padding:6px 12px;font-size:13px" id="lockMonthBtn" onclick="toggleMonthLock()">🔒 Abschließen</button>
+                </div>
                 <div class="plan-wrapper"><div id="planGrid"></div></div>
             </div>
             <div class="card">
@@ -102,6 +107,8 @@
                             <option value="KEIN_Spaet">❌ KEIN Spät</option>
                             <option value="KEIN_Nacht">❌ KEIN Nacht</option>
                             <option value="KEIN_WE">❌ KEIN Wochenende</option>
+                        </optgroup>
+                        <optgroup label="🚁 Termin">
                             <option value="RTH">🚁 RTH (Hubschrauber)</option>
                         </optgroup>
                     </select></div>
@@ -111,6 +118,15 @@
                     <div id="wishCalendar" class="calendar-grid"></div>
                 </div>
                 <button class="btn btn-primary" onclick="addWish()">+ Wunsch speichern</button>
+                <div class="form-group" style="margin-top:16px">
+                    <label class="form-label">… oder Zeitraum (auch über Monatsgrenzen)</label>
+                    <div class="form-row">
+                        <div class="form-group"><label class="form-label">von</label><input type="date" class="form-input" id="wishFrom"></div>
+                        <div class="form-group"><label class="form-label">bis</label><input type="date" class="form-input" id="wishTo"></div>
+                    </div>
+                    <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-bottom:10px"><input type="checkbox" id="wishSkipWE" checked> Wochenenden und Feiertage überspringen</label>
+                    <button class="btn btn-secondary" style="width:100%" onclick="addWishRange()">+ Zeitraum speichern</button>
+                </div>
             </div>
             
             <div class="card">

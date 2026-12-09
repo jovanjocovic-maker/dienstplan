@@ -1,5 +1,6 @@
 // Manuelle Änderung einer Zelle im Plan
 function openEditByEmp(empId, d) {
+    if (guardLocked()) return;
     const plan = data.currentPlan || {};
     const isWE = isWEorHoliday(d, getHolidays(data.currentYear));
     const dk = `${data.currentYear}-${data.currentMonth}-${d}`;
@@ -47,6 +48,7 @@ function openEditByEmp(empId, d) {
 }
 
 function assignToEmp(empId, d, shift) {
+    if (guardLocked()) return;
     if (!data.currentPlan) data.currentPlan = {};
     const isWE = isWEorHoliday(d, getHolidays(data.currentYear));
     const allShifts = isWE ? ['WE_Tag', 'WE_Nacht'] : ['Frueh', 'Frueh2', 'Spaet', 'Nacht'];

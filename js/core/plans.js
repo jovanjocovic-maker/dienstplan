@@ -55,3 +55,27 @@ function removeSaalData() {
 function hasPlanForCurrentMonth() {
     return !!(data.plans && data.plans[monthKey()]);
 }
+
+// ---------- Abgeschlossene Monate ----------
+// Ein abgeschlossener Monat kann nicht neu generiert oder im Plan geändert werden.
+function isMonthLocked(mk = monthKey()) {
+    return !!(data.lockedMonths && data.lockedMonths[mk]);
+}
+
+function toggleMonthLock() {
+    const mk = monthKey();
+    if (!data.lockedMonths) data.lockedMonths = {};
+    if (isMonthLocked(mk)) {
+        askConfirm('Monat wieder öffnen?', `${MONTHS[data.currentMonth - 1]} ${data.currentYear} wieder zum Bearbeiten freigeben?`, 'Freigeben', () => {
+            delete data.lockedMonths[mk]; saveData(); renderPlan(); showToast('Monat freigegeben', 'success');
+        });
+    } else {
+        if (!data.currentPlan) { showToast('Kein Plan zum Abschließen', 'error'); return; }
+        data.lockedMonths[mk] = true; saveData(); renderPlan(); showToast('Monat abgeschlossen 🔒', 'success');
+    }
+}
+
+function guardLocked() {
+    if (isMonthLocked()) { showToast(`🔒 ${MONTHS[data.currentMonth - 1]} ${data.currentYear} ist abgeschlossen`, 'error'); return true; }
+    return false;
+}
