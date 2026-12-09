@@ -217,6 +217,9 @@ main { padding: 16px; max-width: 1200px; margin: 0 auto; }
 
 /* Gesperrt: Inhalt unkenntlich, nur Passwort-Dialog bedienbar */
 body.app-locked header, body.app-locked main, body.app-locked nav, body.app-locked .tabs { filter: blur(12px); pointer-events: none; user-select: none; }
+
+/* RTH (Hubschrauber) */
+.plan-cell.rth { background: #fee2e2; color: #991b1b; font-weight: 700; font-size: 9px; }
 </style>
 </head>
 <body>
@@ -310,6 +313,7 @@ body.app-locked header, body.app-locked main, body.app-locked nav, body.app-lock
                             <option value="KEIN_Spaet">❌ KEIN Spät</option>
                             <option value="KEIN_Nacht">❌ KEIN Nacht</option>
                             <option value="KEIN_WE">❌ KEIN Wochenende</option>
+                            <option value="RTH">🚁 RTH (Hubschrauber)</option>
                         </optgroup>
                     </select></div>
                 </div>
@@ -452,12 +456,12 @@ const DAYS = ['Mo','Di','Mi','Do','Fr','Sa','So'];
 const LABELS = {
     Frueh: 'Früh', Spaet: 'Spät', Nacht: 'Nacht',
     WE_Tag: 'WE-Tagdienst', WE_Nacht: 'WE-Nachtdienst',
-    AZV: 'AZV', FREI: 'Frei (AZV)', Urlaub: 'Urlaub',
+    AZV: 'AZV', FREI: 'Frei (AZV)', Urlaub: 'Urlaub', RTH: 'RTH (Hubschrauber)',
     KEIN_Frueh: 'Kein Früh', KEIN_Spaet: 'Kein Spät', KEIN_Nacht: 'Kein Nacht', KEIN_WE: 'Kein Wochenende'
 };
 // Kurzform für den kleinen Wunsch-Kalender
 const LABELS_SHORT = {
-    Frueh: 'Früh', Spaet: 'Spät', Nacht: 'Nacht', FREI: 'Frei', Urlaub: 'Url.',
+    Frueh: 'Früh', Spaet: 'Spät', Nacht: 'Nacht', FREI: 'Frei', Urlaub: 'Url.', RTH: 'RTH',
     KEIN_Frueh: '¬Früh', KEIN_Spaet: '¬Spät', KEIN_Nacht: '¬Nacht', KEIN_WE: '¬WE'
 };
 function label(key) { return LABELS[key] || key; }
@@ -626,7 +630,7 @@ function replaceKeyEverywhere(oldKey, newKey) {
         if (!plan) return;
         for (const k of Object.keys(plan)) {
             if (plan[k] === oldKey) plan[k] = newKey;
-            const m = k.match(/^(\d+)_(AZV|Urlaub)_(.+)$/);
+            const m = k.match(/^(\d+)_(AZV|Urlaub|RTH)_(.+)$/);
             if (m && m[3] === oldKey) { plan[`${m[1]}_${m[2]}_${newKey}`] = plan[k]; delete plan[k]; }
         }
     };
@@ -650,7 +654,7 @@ function collectPersonKeys() {
     for (const r of data.permanentRules || []) add(r.employee, null);
     for (const [mk, e] of Object.entries(data.plans || {})) {
         for (const [k, v] of Object.entries(e.plan || {})) {
-            const m = k.match(/^(\d+)_(AZV|Urlaub)_(.+)$/);
+            const m = k.match(/^(\d+)_(AZV|Urlaub|RTH)_(.+)$/);
             if (m) add(m[3], mk);
             if (typeof v === 'string') add(v, mk);
         }
@@ -927,7 +931,7 @@ async function ghPutFile(fileObj) {
 // ---------- Namen verschlüsseln ----------
 // Plan, Wünsche und Regeln enthalten nur IDs (P1, P2 …). Die Namen stehen nur in
 // der Mitarbeiterliste – und werden dort vor dem Hochladen verschlüsselt.
-const PLAN_PERSON_KEY = /^(\d+)_(AZV|Urlaub)_(.+)$/;
+const PLAN_PERSON_KEY = /^(\d+)_(AZV|Urlaub|RTH)_(.+)$/;
 const NOT_A_PERSON = new Set(['SAAL']);
 
 // Sicherheitsprüfung: an jeder Personen-Stelle darf nur eine bekannte ID stehen
@@ -947,6 +951,7 @@ function ghFindPlainNames(p, idPattern = /^P\d+$/) {
     };
     checkPlan(p.currentPlan);
     for (const n of Object.keys(p.currentStats || {})) if (!ok(n)) bad.push('stats');
+    for (const o of Object.values(p.rthHours || {})) for (const n of Object.keys(o || {})) if (!ok(n)) bad.push('rth');
     for (const e of Object.values(p.plans || {})) {
         checkPlan(e.plan);
         for (const n of Object.keys(e.stats || {})) if (!ok(n)) bad.push('stats');
@@ -1011,7 +1016,7 @@ async function ghReadFileV1(file) {
         if (!plan) return plan;
         const out = {};
         for (const [k, v] of Object.entries(plan)) {
-            const m = k.match(/^(\d+)_(AZV|Urlaub)_(.+)$/);
+            const m = k.match(/^(\d+)_(AZV|Urlaub|RTH)_(.+)$/);
             const nk = m ? `${m[1]}_${m[2]}_${nm(m[3])}` : k;
             out[nk] = typeof v === 'string' ? nm(v) : v;
         }
@@ -1422,6 +1427,71 @@ function getHolidays(year) {
 }
 </script>
     <script>
+// RTH (Rettungshubschrauber) – Dienst von 7:00 (oder Sonnenaufgang, falls später)
+// bis Sonnenuntergang in Leipzig. Stunden können pro Tag manuell überschrieben werden.
+
+const RTH_LAT = 51.3397;   // Leipzig
+const RTH_LON = 12.3731;
+const RTH_EARLIEST_START = 7 * 60; // 7:00 Uhr (Minuten)
+
+// Zeitverschiebung Europe/Berlin (Minuten) an einem Datum (Sommer-/Winterzeit)
+function berlinOffsetMinutes(y, m, d) {
+    try {
+        const s = new Date(Date.UTC(y, m - 1, d, 12)).toLocaleString('en-US', { timeZone: 'Europe/Berlin', timeZoneName: 'shortOffset' });
+        const mt = s.match(/GMT([+-]\d+)(?::(\d+))?/);
+        if (mt) return parseInt(mt[1]) * 60 + (mt[2] ? Math.sign(parseInt(mt[1])) * parseInt(mt[2]) : 0);
+    } catch (e) {}
+    // Ersatz: EU-Regel (letzter Sonntag März/Oktober)
+    const lastSunday = month => { const t = new Date(Date.UTC(y, month, 0)); return t.getUTCDate() - t.getUTCDay(); };
+    const md = m * 100 + d;
+    return (md > 300 + lastSunday(3) - 1 && md < 1000 + lastSunday(10)) ? 120 : 60;
+}
+
+// Sonnenauf- und -untergang (NOAA-Näherung, ±1–2 Minuten), Ortszeit in Minuten
+function sunTimes(y, m, d, lat = RTH_LAT, lon = RTH_LON) {
+    const rad = Math.PI / 180;
+    const start = Date.UTC(y, 0, 1);
+    const N = Math.round((Date.UTC(y, m - 1, d) - start) / 86400000) + 1;
+    const g = 2 * Math.PI / (((y % 4 === 0 && y % 100 !== 0) || y % 400 === 0) ? 366 : 365) * (N - 1);
+    const eqtime = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g) - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));
+    const decl = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g) + 0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
+    const ha = Math.acos(Math.cos(90.833 * rad) / (Math.cos(lat * rad) * Math.cos(decl)) - Math.tan(lat * rad) * Math.tan(decl)) / rad;
+    const off = berlinOffsetMinutes(y, m, d);
+    return { sunrise: 720 - 4 * (lon + ha) - eqtime + off, sunset: 720 - 4 * (lon - ha) - eqtime + off };
+}
+
+function fmtClock(min) {
+    const r = Math.round(min);
+    return `${String(Math.floor(r / 60)).padStart(2, '0')}:${String(r % 60).padStart(2, '0')}`;
+}
+
+// Berechnete RTH-Zeiten für einen Tag
+function rthComputed(y, m, d) {
+    const s = sunTimes(y, m, d);
+    const startMin = Math.max(RTH_EARLIEST_START, s.sunrise);
+    const endMin = s.sunset;
+    return { start: fmtClock(startMin), end: fmtClock(endMin), hours: Math.max(0, Math.round((endMin - startMin) / 60 * 4) / 4) };
+}
+
+// Stunden für einen RTH-Dienst (manuell überschrieben oder berechnet)
+function rthHours(y, m, d, id) {
+    const o = data.rthHours && data.rthHours[`${y}-${m}-${d}`];
+    if (o && o[id] !== undefined) return o[id];
+    return rthComputed(y, m, d).hours;
+}
+
+function setRthHours(y, m, d, id, hours) {
+    if (!data.rthHours) data.rthHours = {};
+    const k = `${y}-${m}-${d}`;
+    if (hours === null) {
+        if (data.rthHours[k]) { delete data.rthHours[k][id]; if (!Object.keys(data.rthHours[k]).length) delete data.rthHours[k]; }
+    } else {
+        if (!data.rthHours[k]) data.rthHours[k] = {};
+        data.rthHours[k][id] = hours;
+    }
+}
+</script>
+    <script>
 // Hilfsfunktionen für Datumsangaben
 function getDaysInMonth(y, m) { return new Date(y, m, 0).getDate(); }
 function isWEorHoliday(d, holidays) {
@@ -1584,7 +1654,7 @@ function removeEmployeeFrom(e, mk) {
     const clearPlan = plan => {
         if (!plan) return;
         for (const k of Object.keys(plan)) {
-            const m = k.match(/^(\d+)_(AZV|Urlaub)_(.+)$/);
+            const m = k.match(/^(\d+)_(AZV|Urlaub|RTH)_(.+)$/);
             if ((m && m[3] === id) || plan[k] === id) delete plan[k];
         }
     };
@@ -1652,7 +1722,7 @@ function computeMonthStats(id, mk) {
     const plan = entry ? entry.plan : null;
     const holidays = getHolidays(y);
     const days = getDaysInMonth(y, m);
-    const s = { hasPlan: !!plan, target: 0, actual: 0, early: 0, late: 0, night: 0, weekend: 0, azv: 0, vacation: 0 };
+    const s = { hasPlan: !!plan, target: 0, actual: 0, early: 0, late: 0, night: 0, weekend: 0, azv: 0, vacation: 0, rth: 0 };
     for (let d = 1; d <= days; d++) {
         const wish = data.wishes[`${y}-${m}-${d}`]?.[id];
         const wd = isWorkday(y, m, d, holidays);
@@ -1668,6 +1738,7 @@ function computeMonthStats(id, mk) {
             else s.weekend++;
         }
         if (plan[`${d}_AZV_${id}`]) s.azv++;
+        if (plan[`${d}_RTH_${id}`]) { s.actual += rthHours(y, m, d, id); s.rth++; }
     }
     return s;
 }
@@ -1722,6 +1793,7 @@ function wishFulfilled(wish, slots) {
         case 'Frueh': return has('Frueh') || has('Frueh2') || has('WE_Tag');
         case 'Spaet': return has('Spaet');
         case 'Nacht': return has('Nacht') || has('WE_Nacht');
+        case 'RTH': return has('RTH');
         case 'KEIN_Frueh': return !(has('Frueh') || has('Frueh2') || has('WE_Tag'));
         case 'KEIN_Spaet': return !has('Spaet');
         case 'KEIN_Nacht': return !(has('Nacht') || has('WE_Nacht'));
@@ -1741,6 +1813,7 @@ function wishesOfMonth(id, mk) {
         if (plan) {
             const slots = Object.keys(SHIFT_TYPES).filter(s => plan[`${d}_${s}`] === id);
             if (plan[`${d}_AZV_${id}`]) slots.push('AZV');
+            if (plan[`${d}_RTH_${id}`]) slots.push('RTH');
             ok = wishFulfilled(w, slots);
         }
         out.push({ d, w, ok });
@@ -1825,6 +1898,7 @@ function renderProfile() {
                 <div><b>${fmtAvg('late')}</b><span>Spät</span></div>
                 <div><b>${fmtAvg('night')}</b><span>Nacht</span></div>
                 <div><b>${fmtAvg('weekend')}</b><span>WE/Feiertag</span></div>
+                ${months.some(x => x.rth) ? `<div><b>${fmtAvg('rth')}</b><span>RTH</span></div>` : ''}
             </div><div class="profile-note">aus ${months.length} Monat${months.length === 1 ? '' : 'en'} mit Plan</div>`
             : `<div class="profile-note">Noch keine Pläne aus den letzten 6 Monaten.</div>`}
         </div>
@@ -2160,6 +2234,11 @@ function simulate() {
             } else if (wish === 'FREI' && !isWE) {
                 plan[`${d}_AZV_${e.id}`] = true;
                 stats[e.id].azv++;
+            } else if (wish === 'RTH') {
+                // Hubschrauber-Dienst: fester Termin, zählt als Arbeitstag mit eigenen Stunden
+                plan[`${d}_RTH_${e.id}`] = true;
+                stats[e.id].actual += rthHours(data.currentYear, data.currentMonth, d, e.id);
+                if (isWE) stats[e.id].weekend++;
             }
         }
     }
@@ -2376,6 +2455,7 @@ function hasAnyAssignment(plan, emp, d) {
     for (const s of Object.keys(SHIFT_TYPES)) { if (plan[`${d}_${s}`] === emp) return true; }
     if (plan[`${d}_AZV_${emp}`]) return true;
     if (plan[`${d}_Urlaub_${emp}`]) return true;
+    if (plan[`${d}_RTH_${emp}`]) return true;
     return false;
 }
 
@@ -2398,9 +2478,10 @@ function getPrevMonthCarry() {
     // Arbeitstage am Stück am Ende des Vormonats
     const shifts = Object.keys(SHIFT_TYPES);
     const ids = new Set(Object.values(prev).filter(v => typeof v === 'string'));
+    for (const k of Object.keys(prev)) { const mt = k.match(/^\d+_RTH_(.+)$/); if (mt) ids.add(mt[1]); }
     for (const id of ids) {
         let n = 0;
-        for (let d = last; d >= 1 && shifts.some(s => prev[`${d}_${s}`] === id); d--) n++;
+        for (let d = last; d >= 1 && (shifts.some(s => prev[`${d}_${s}`] === id) || prev[`${d}_RTH_${id}`]); d--) n++;
         if (n) res.trailingWork.set(id, n);
         let k = 0;
         for (let d = last; d >= 1 && (prev[`${d}_Nacht`] === id || prev[`${d}_WE_Nacht`] === id); d--) k++;
@@ -2412,6 +2493,7 @@ function getPrevMonthCarry() {
 // Hat der Mitarbeiter an Tag d einen Dienst (kein AZV/Urlaub)?
 function worksOn(plan, emp, d) {
     for (const s of Object.keys(SHIFT_TYPES)) if (plan[`${d}_${s}`] === emp) return true;
+    if (plan[`${d}_RTH_${emp}`]) return true;
     return false;
 }
 
@@ -2435,6 +2517,20 @@ function tooManyNights(plan, emp, d) {
     let after = 0;
     for (let y = d + 1; night(y); y++) after++;
     return before + 1 + after > MAX_NIGHTS_IN_ROW;
+}
+
+// Was steht am Tag k des Folgemonats fest? (RTH-Wunsch oder vorhandener Plan)
+// Liefert 'early' (Früh-/Tagdienst/RTH), 'night', 'late' oder ''
+function nextMonthDay(emp, k) {
+    const nm = addMonths(monthKey(), 1);
+    const [ny, nmm] = nm.split('-').map(Number);
+    if (data.wishes[`${ny}-${nmm}-${k}`]?.[emp] === 'RTH') return 'early';
+    const np = data.plans && data.plans[nm] && data.plans[nm].plan;
+    if (!np) return '';
+    if (np[`${k}_RTH_${emp}`] || ['Frueh', 'Frueh2', 'WE_Tag'].some(s => np[`${k}_${s}`] === emp)) return 'early';
+    if (np[`${k}_Nacht`] === emp || np[`${k}_WE_Nacht`] === emp) return 'night';
+    if (np[`${k}_Spaet`] === emp) return 'late';
+    return '';
 }
 
 function canWork(emp, d, shift, plan, mustAZV, canSpaetOrAZV, holidays) {
@@ -2464,12 +2560,18 @@ function canWork(emp, d, shift, plan, mustAZV, canSpaetOrAZV, holidays) {
     // Tag danach muss frei sein, übernächster Tag nur Spät oder frei
     if (shift === 'Nacht' || shift === 'WE_Nacht') {
         if (tooManyNights(plan, emp, d)) return false;
-        if (['Frueh', 'Frueh2', 'Spaet', 'WE_Tag'].some(s => plan[`${d+1}_${s}`] === emp)) return false;
+        if (['Frueh', 'Frueh2', 'Spaet', 'WE_Tag'].some(s => plan[`${d+1}_${s}`] === emp) || plan[`${d+1}_RTH_${emp}`]) return false;
         const nightNext = plan[`${d+1}_Nacht`] === emp || plan[`${d+1}_WE_Nacht`] === emp;
-        if (!nightNext && ['Frueh', 'Frueh2', 'WE_Tag', 'Nacht', 'WE_Nacht'].some(s => plan[`${d+2}_${s}`] === emp)) return false;
+        if (!nightNext && (['Frueh', 'Frueh2', 'WE_Tag', 'Nacht', 'WE_Nacht'].some(s => plan[`${d+2}_${s}`] === emp) || plan[`${d+2}_RTH_${emp}`])) return false;
     }
     // Spätdienst nicht, wenn am nächsten Tag schon ein Frühdienst eingetragen ist (z. B. aus Wunsch)
-    if (shift === 'Spaet' && ['Frueh', 'Frueh2', 'WE_Tag'].some(s => plan[`${d+1}_${s}`] === emp)) return false;
+    if (shift === 'Spaet' && (['Frueh', 'Frueh2', 'WE_Tag'].some(s => plan[`${d+1}_${s}`] === emp) || plan[`${d+1}_RTH_${emp}`])) return false;
+    // Monatsende: Folgemonat (RTH-Wunsch oder vorhandener Plan) berücksichtigen
+    const lastDay = getDaysInMonth(data.currentYear, data.currentMonth);
+    if (shift === 'Spaet' && d === lastDay && nextMonthDay(emp, 1) === 'early') return false;
+    if ((shift === 'Nacht' || shift === 'WE_Nacht') && d === lastDay && ['early', 'late'].includes(nextMonthDay(emp, 1))) return false;
+    if ((shift === 'Nacht' || shift === 'WE_Nacht') && d === lastDay && ['early', 'night'].includes(nextMonthDay(emp, 2))) return false;
+    if ((shift === 'Nacht' || shift === 'WE_Nacht') && d === lastDay - 1 && !(plan[`${lastDay}_Nacht`] === emp || plan[`${lastDay}_WE_Nacht`] === emp) && ['early', 'night'].includes(nextMonthDay(emp, 1))) return false;
     // Spätdienst am letzten Tag des Vormonats → kein Frühdienst am 1.
     if (d === 1 && prevMonthCarry && prevMonthCarry.lastSpaet.has(emp) && (shift === 'Frueh' || shift === 'Frueh2' || shift === 'WE_Tag')) return false;
     
@@ -2560,6 +2662,7 @@ function renderPlan() {
             let code = '', cellClass = 'free', title = '';
             if (wish === 'Urlaub') { code = 'U'; cellClass = 'urlaub'; title = 'Urlaub'; }
             else if (plan[`${d}_AZV_${emp.id}`]) { code = 'AZV'; cellClass = 'azv'; title = 'AZV'; }
+            else if (plan[`${d}_RTH_${emp.id}`]) { code = 'RTH'; cellClass = 'rth'; title = `RTH ${rthHours(data.currentYear, data.currentMonth, d, emp.id)} h`; }
             else {
                 if (isWE) {
                     if (plan[`${d}_WE_Tag`] === emp.id) { code = 'F'; cellClass = 'weekend'; title = 'WE Tagdienst'; }
@@ -2630,6 +2733,7 @@ function openEditByEmp(empId, d) {
     
     let currentShift = '';
     if (plan[`${d}_AZV_${empId}`]) currentShift = 'AZV';
+    else if (plan[`${d}_RTH_${empId}`]) currentShift = 'RTH';
     else if (isWE) {
         if (plan[`${d}_WE_Tag`] === empId) currentShift = 'WE_Tag';
         else if (plan[`${d}_WE_Nacht`] === empId) currentShift = 'WE_Nacht';
@@ -2651,6 +2755,16 @@ function openEditByEmp(empId, d) {
         html += `<button class="btn ${currentShift === 'Nacht' ? 'btn-primary' : 'btn-secondary'}" onclick="assignToEmp('${empId}',${d},'Nacht')">🌙 Nachtdienst (N)</button>`;
         html += `<button class="btn ${currentShift === 'AZV' ? 'btn-primary' : 'btn-secondary'}" onclick="assignToEmp('${empId}',${d},'AZV')">📅 AZV</button>`;
     }
+    html += `<button class="btn ${currentShift === 'RTH' ? 'btn-primary' : 'btn-secondary'}" onclick="assignToEmp('${empId}',${d},'RTH')">🚁 RTH (Hubschrauber)</button>`;
+    if (currentShift === 'RTH') {
+        const y = data.currentYear, m = data.currentMonth;
+        const c = rthComputed(y, m, d);
+        const manual = data.rthHours?.[`${y}-${m}-${d}`]?.[empId] !== undefined;
+        html += `<div class="info-box" style="margin:0">RTH ${c.start}–${c.end} (Sonnenaufgang/-untergang Leipzig) = ${c.hours} h${manual ? `<br><b>Manuell: ${rthHours(y, m, d, empId)} h</b>` : ''}</div>
+            <div style="display:flex;gap:8px"><input type="number" step="0.25" min="0" max="24" class="form-input" id="rthHoursInput" value="${rthHours(y, m, d, empId)}" style="flex:1">
+            <button class="btn btn-secondary" style="width:auto" onclick="saveRthHours('${empId}',${d})">💾 Stunden</button>
+            ${manual ? `<button class="btn btn-secondary" style="width:auto" onclick="resetRthHours('${empId}',${d})">↩️</button>` : ''}</div>`;
+    }
     html += `<button class="btn btn-danger" onclick="assignToEmp('${empId}',${d},'')">❌ Entfernen</button></div>`;
     document.getElementById('editOptions').innerHTML = html;
     openModal('editModal');
@@ -2662,6 +2776,7 @@ function assignToEmp(empId, d, shift) {
     const allShifts = isWE ? ['WE_Tag', 'WE_Nacht'] : ['Frueh', 'Frueh2', 'Spaet', 'Nacht'];
     for (const s of allShifts) if (data.currentPlan[`${d}_${s}`] === empId) delete data.currentPlan[`${d}_${s}`];
     delete data.currentPlan[`${d}_AZV_${empId}`];
+    delete data.currentPlan[`${d}_RTH_${empId}`];
 
     let msg = 'Geändert!';
     if (shift === 'Frueh') {
@@ -2671,6 +2786,7 @@ function assignToEmp(empId, d, shift) {
         if (replaced) msg = `Geändert – ${nameOf(replaced)} aus dem Frühdienst genommen`;
         data.currentPlan[`${d}_${slot}`] = empId;
     } else if (shift === 'AZV') data.currentPlan[`${d}_AZV_${empId}`] = true;
+    else if (shift === 'RTH') data.currentPlan[`${d}_RTH_${empId}`] = true;
     else if (shift) {
         const replaced = data.currentPlan[`${d}_${shift}`];
         if (replaced && replaced !== empId) msg = `Geändert – ${nameOf(replaced)} ersetzt`;
@@ -2678,6 +2794,18 @@ function assignToEmp(empId, d, shift) {
     }
 
     recalcStats(); saveData(); closeModal('editModal'); renderPlan(); showToast(msg, 'success');
+}
+
+// RTH-Stunden für einen Tag manuell setzen / zurücksetzen
+function saveRthHours(empId, d) {
+    const h = parseFloat(document.getElementById('rthHoursInput').value);
+    if (isNaN(h) || h < 0 || h > 24) { showToast('Stunden: 0–24!', 'error'); return; }
+    setRthHours(data.currentYear, data.currentMonth, d, empId, h);
+    recalcStats(); saveData(); renderPlan(); openEditByEmp(empId, d); showToast('RTH-Stunden gespeichert', 'success');
+}
+function resetRthHours(empId, d) {
+    setRthHours(data.currentYear, data.currentMonth, d, empId, null);
+    recalcStats(); saveData(); renderPlan(); openEditByEmp(empId, d); showToast('RTH-Stunden wieder berechnet', 'success');
 }
 </script>
     <script>
@@ -2733,6 +2861,11 @@ function recalcStats() {
             }
         }
         for (const e of active) if (data.currentPlan[`${d}_AZV_${e.id}`]) stats[e.id].azv++;
+        for (const e of monthEmps) if (data.currentPlan[`${d}_RTH_${e.id}`] && stats[e.id]) {
+            stats[e.id].actual += rthHours(data.currentYear, data.currentMonth, d, e.id);
+            stats[e.id].rth = (stats[e.id].rth || 0) + 1;
+            if (isWE) stats[e.id].weekend++;
+        }
     }
     data.currentStats = stats;
 }
@@ -2774,6 +2907,7 @@ function exportExcel() {
             
             if (wish === 'Urlaub') code = 'U';
             else if (data.currentPlan[`${d}_AZV_${emp.id}`]) code = 'AZV';
+            else if (data.currentPlan[`${d}_RTH_${emp.id}`]) code = 'RTH';
             else if (isWE) {
                 if (data.currentPlan[`${d}_WE_Tag`] === emp.id) code = 'F';
                 else if (data.currentPlan[`${d}_WE_Nacht`] === emp.id) code = 'N';

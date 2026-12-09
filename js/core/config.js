@@ -32,12 +32,12 @@ const DAYS = ['Mo','Di','Mi','Do','Fr','Sa','So'];
 const LABELS = {
     Frueh: 'Früh', Spaet: 'Spät', Nacht: 'Nacht',
     WE_Tag: 'WE-Tagdienst', WE_Nacht: 'WE-Nachtdienst',
-    AZV: 'AZV', FREI: 'Frei (AZV)', Urlaub: 'Urlaub',
+    AZV: 'AZV', FREI: 'Frei (AZV)', Urlaub: 'Urlaub', RTH: 'RTH (Hubschrauber)',
     KEIN_Frueh: 'Kein Früh', KEIN_Spaet: 'Kein Spät', KEIN_Nacht: 'Kein Nacht', KEIN_WE: 'Kein Wochenende'
 };
 // Kurzform für den kleinen Wunsch-Kalender
 const LABELS_SHORT = {
-    Frueh: 'Früh', Spaet: 'Spät', Nacht: 'Nacht', FREI: 'Frei', Urlaub: 'Url.',
+    Frueh: 'Früh', Spaet: 'Spät', Nacht: 'Nacht', FREI: 'Frei', Urlaub: 'Url.', RTH: 'RTH',
     KEIN_Frueh: '¬Früh', KEIN_Spaet: '¬Spät', KEIN_Nacht: '¬Nacht', KEIN_WE: '¬WE'
 };
 function label(key) { return LABELS[key] || key; }

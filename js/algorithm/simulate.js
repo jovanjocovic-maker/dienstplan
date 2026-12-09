@@ -53,6 +53,11 @@ function simulate() {
             } else if (wish === 'FREI' && !isWE) {
                 plan[`${d}_AZV_${e.id}`] = true;
                 stats[e.id].azv++;
+            } else if (wish === 'RTH') {
+                // Hubschrauber-Dienst: fester Termin, zählt als Arbeitstag mit eigenen Stunden
+                plan[`${d}_RTH_${e.id}`] = true;
+                stats[e.id].actual += rthHours(data.currentYear, data.currentMonth, d, e.id);
+                if (isWE) stats[e.id].weekend++;
             }
         }
     }

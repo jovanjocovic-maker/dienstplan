@@ -75,7 +75,7 @@ function replaceKeyEverywhere(oldKey, newKey) {
         if (!plan) return;
         for (const k of Object.keys(plan)) {
             if (plan[k] === oldKey) plan[k] = newKey;
-            const m = k.match(/^(\d+)_(AZV|Urlaub)_(.+)$/);
+            const m = k.match(/^(\d+)_(AZV|Urlaub|RTH)_(.+)$/);
             if (m && m[3] === oldKey) { plan[`${m[1]}_${m[2]}_${newKey}`] = plan[k]; delete plan[k]; }
         }
     };
@@ -99,7 +99,7 @@ function collectPersonKeys() {
     for (const r of data.permanentRules || []) add(r.employee, null);
     for (const [mk, e] of Object.entries(data.plans || {})) {
         for (const [k, v] of Object.entries(e.plan || {})) {
-            const m = k.match(/^(\d+)_(AZV|Urlaub)_(.+)$/);
+            const m = k.match(/^(\d+)_(AZV|Urlaub|RTH)_(.+)$/);
             if (m) add(m[3], mk);
             if (typeof v === 'string') add(v, mk);
         }

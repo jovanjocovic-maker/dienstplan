@@ -50,6 +50,11 @@ function recalcStats() {
             }
         }
         for (const e of active) if (data.currentPlan[`${d}_AZV_${e.id}`]) stats[e.id].azv++;
+        for (const e of monthEmps) if (data.currentPlan[`${d}_RTH_${e.id}`] && stats[e.id]) {
+            stats[e.id].actual += rthHours(data.currentYear, data.currentMonth, d, e.id);
+            stats[e.id].rth = (stats[e.id].rth || 0) + 1;
+            if (isWE) stats[e.id].weekend++;
+        }
     }
     data.currentStats = stats;
 }

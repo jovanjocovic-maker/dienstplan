@@ -182,3 +182,6 @@ main { padding: 16px; max-width: 1200px; margin: 0 auto; }
 
 /* Gesperrt: Inhalt unkenntlich, nur Passwort-Dialog bedienbar */
 body.app-locked header, body.app-locked main, body.app-locked nav, body.app-locked .tabs { filter: blur(12px); pointer-events: none; user-select: none; }
+
+/* RTH (Hubschrauber) */
+.plan-cell.rth { background: #fee2e2; color: #991b1b; font-weight: 700; font-size: 9px; }

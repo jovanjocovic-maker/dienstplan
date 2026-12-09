@@ -9,6 +9,7 @@ function openEditByEmp(empId, d) {
     
     let currentShift = '';
     if (plan[`${d}_AZV_${empId}`]) currentShift = 'AZV';
+    else if (plan[`${d}_RTH_${empId}`]) currentShift = 'RTH';
     else if (isWE) {
         if (plan[`${d}_WE_Tag`] === empId) currentShift = 'WE_Tag';
         else if (plan[`${d}_WE_Nacht`] === empId) currentShift = 'WE_Nacht';
@@ -30,6 +31,16 @@ function openEditByEmp(empId, d) {
         html += `<button class="btn ${currentShift === 'Nacht' ? 'btn-primary' : 'btn-secondary'}" onclick="assignToEmp('${empId}',${d},'Nacht')">🌙 Nachtdienst (N)</button>`;
         html += `<button class="btn ${currentShift === 'AZV' ? 'btn-primary' : 'btn-secondary'}" onclick="assignToEmp('${empId}',${d},'AZV')">📅 AZV</button>`;
     }
+    html += `<button class="btn ${currentShift === 'RTH' ? 'btn-primary' : 'btn-secondary'}" onclick="assignToEmp('${empId}',${d},'RTH')">🚁 RTH (Hubschrauber)</button>`;
+    if (currentShift === 'RTH') {
+        const y = data.currentYear, m = data.currentMonth;
+        const c = rthComputed(y, m, d);
+        const manual = data.rthHours?.[`${y}-${m}-${d}`]?.[empId] !== undefined;
+        html += `<div class="info-box" style="margin:0">RTH ${c.start}–${c.end} (Sonnenaufgang/-untergang Leipzig) = ${c.hours} h${manual ? `<br><b>Manuell: ${rthHours(y, m, d, empId)} h</b>` : ''}</div>
+            <div style="display:flex;gap:8px"><input type="number" step="0.25" min="0" max="24" class="form-input" id="rthHoursInput" value="${rthHours(y, m, d, empId)}" style="flex:1">
+            <button class="btn btn-secondary" style="width:auto" onclick="saveRthHours('${empId}',${d})">💾 Stunden</button>
+            ${manual ? `<button class="btn btn-secondary" style="width:auto" onclick="resetRthHours('${empId}',${d})">↩️</button>` : ''}</div>`;
+    }
     html += `<button class="btn btn-danger" onclick="assignToEmp('${empId}',${d},'')">❌ Entfernen</button></div>`;
     document.getElementById('editOptions').innerHTML = html;
     openModal('editModal');
@@ -41,6 +52,7 @@ function assignToEmp(empId, d, shift) {
     const allShifts = isWE ? ['WE_Tag', 'WE_Nacht'] : ['Frueh', 'Frueh2', 'Spaet', 'Nacht'];
     for (const s of allShifts) if (data.currentPlan[`${d}_${s}`] === empId) delete data.currentPlan[`${d}_${s}`];
     delete data.currentPlan[`${d}_AZV_${empId}`];
+    delete data.currentPlan[`${d}_RTH_${empId}`];
 
     let msg = 'Geändert!';
     if (shift === 'Frueh') {
@@ -50,6 +62,7 @@ function assignToEmp(empId, d, shift) {
         if (replaced) msg = `Geändert – ${nameOf(replaced)} aus dem Frühdienst genommen`;
         data.currentPlan[`${d}_${slot}`] = empId;
     } else if (shift === 'AZV') data.currentPlan[`${d}_AZV_${empId}`] = true;
+    else if (shift === 'RTH') data.currentPlan[`${d}_RTH_${empId}`] = true;
     else if (shift) {
         const replaced = data.currentPlan[`${d}_${shift}`];
         if (replaced && replaced !== empId) msg = `Geändert – ${nameOf(replaced)} ersetzt`;
@@ -57,4 +70,16 @@ function assignToEmp(empId, d, shift) {
     }
 
     recalcStats(); saveData(); closeModal('editModal'); renderPlan(); showToast(msg, 'success');
+}
+
+// RTH-Stunden für einen Tag manuell setzen / zurücksetzen
+function saveRthHours(empId, d) {
+    const h = parseFloat(document.getElementById('rthHoursInput').value);
+    if (isNaN(h) || h < 0 || h > 24) { showToast('Stunden: 0–24!', 'error'); return; }
+    setRthHours(data.currentYear, data.currentMonth, d, empId, h);
+    recalcStats(); saveData(); renderPlan(); openEditByEmp(empId, d); showToast('RTH-Stunden gespeichert', 'success');
+}
+function resetRthHours(empId, d) {
+    setRthHours(data.currentYear, data.currentMonth, d, empId, null);
+    recalcStats(); saveData(); renderPlan(); openEditByEmp(empId, d); showToast('RTH-Stunden wieder berechnet', 'success');
 }

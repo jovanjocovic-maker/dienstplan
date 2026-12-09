@@ -26,7 +26,7 @@ function computeMonthStats(id, mk) {
     const plan = entry ? entry.plan : null;
     const holidays = getHolidays(y);
     const days = getDaysInMonth(y, m);
-    const s = { hasPlan: !!plan, target: 0, actual: 0, early: 0, late: 0, night: 0, weekend: 0, azv: 0, vacation: 0 };
+    const s = { hasPlan: !!plan, target: 0, actual: 0, early: 0, late: 0, night: 0, weekend: 0, azv: 0, vacation: 0, rth: 0 };
     for (let d = 1; d <= days; d++) {
         const wish = data.wishes[`${y}-${m}-${d}`]?.[id];
         const wd = isWorkday(y, m, d, holidays);
@@ -42,6 +42,7 @@ function computeMonthStats(id, mk) {
             else s.weekend++;
         }
         if (plan[`${d}_AZV_${id}`]) s.azv++;
+        if (plan[`${d}_RTH_${id}`]) { s.actual += rthHours(y, m, d, id); s.rth++; }
     }
     return s;
 }
@@ -96,6 +97,7 @@ function wishFulfilled(wish, slots) {
         case 'Frueh': return has('Frueh') || has('Frueh2') || has('WE_Tag');
         case 'Spaet': return has('Spaet');
         case 'Nacht': return has('Nacht') || has('WE_Nacht');
+        case 'RTH': return has('RTH');
         case 'KEIN_Frueh': return !(has('Frueh') || has('Frueh2') || has('WE_Tag'));
         case 'KEIN_Spaet': return !has('Spaet');
         case 'KEIN_Nacht': return !(has('Nacht') || has('WE_Nacht'));
@@ -115,6 +117,7 @@ function wishesOfMonth(id, mk) {
         if (plan) {
             const slots = Object.keys(SHIFT_TYPES).filter(s => plan[`${d}_${s}`] === id);
             if (plan[`${d}_AZV_${id}`]) slots.push('AZV');
+            if (plan[`${d}_RTH_${id}`]) slots.push('RTH');
             ok = wishFulfilled(w, slots);
         }
         out.push({ d, w, ok });
@@ -199,6 +202,7 @@ function renderProfile() {
                 <div><b>${fmtAvg('late')}</b><span>Spät</span></div>
                 <div><b>${fmtAvg('night')}</b><span>Nacht</span></div>
                 <div><b>${fmtAvg('weekend')}</b><span>WE/Feiertag</span></div>
+                ${months.some(x => x.rth) ? `<div><b>${fmtAvg('rth')}</b><span>RTH</span></div>` : ''}
             </div><div class="profile-note">aus ${months.length} Monat${months.length === 1 ? '' : 'en'} mit Plan</div>`
             : `<div class="profile-note">Noch keine Pläne aus den letzten 6 Monaten.</div>`}
         </div>

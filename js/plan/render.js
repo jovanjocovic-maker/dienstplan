@@ -53,6 +53,7 @@ function renderPlan() {
             let code = '', cellClass = 'free', title = '';
             if (wish === 'Urlaub') { code = 'U'; cellClass = 'urlaub'; title = 'Urlaub'; }
             else if (plan[`${d}_AZV_${emp.id}`]) { code = 'AZV'; cellClass = 'azv'; title = 'AZV'; }
+            else if (plan[`${d}_RTH_${emp.id}`]) { code = 'RTH'; cellClass = 'rth'; title = `RTH ${rthHours(data.currentYear, data.currentMonth, d, emp.id)} h`; }
             else {
                 if (isWE) {
                     if (plan[`${d}_WE_Tag`] === emp.id) { code = 'F'; cellClass = 'weekend'; title = 'WE Tagdienst'; }

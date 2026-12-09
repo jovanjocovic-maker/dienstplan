@@ -34,6 +34,7 @@ function exportExcel() {
             
             if (wish === 'Urlaub') code = 'U';
             else if (data.currentPlan[`${d}_AZV_${emp.id}`]) code = 'AZV';
+            else if (data.currentPlan[`${d}_RTH_${emp.id}`]) code = 'RTH';
             else if (isWE) {
                 if (data.currentPlan[`${d}_WE_Tag`] === emp.id) code = 'F';
                 else if (data.currentPlan[`${d}_WE_Nacht`] === emp.id) code = 'N';

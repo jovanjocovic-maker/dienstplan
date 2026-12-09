@@ -79,7 +79,7 @@ async function ghPutFile(fileObj) {
 // ---------- Namen verschlüsseln ----------
 // Plan, Wünsche und Regeln enthalten nur IDs (P1, P2 …). Die Namen stehen nur in
 // der Mitarbeiterliste – und werden dort vor dem Hochladen verschlüsselt.
-const PLAN_PERSON_KEY = /^(\d+)_(AZV|Urlaub)_(.+)$/;
+const PLAN_PERSON_KEY = /^(\d+)_(AZV|Urlaub|RTH)_(.+)$/;
 const NOT_A_PERSON = new Set(['SAAL']);
 
 // Sicherheitsprüfung: an jeder Personen-Stelle darf nur eine bekannte ID stehen
@@ -99,6 +99,7 @@ function ghFindPlainNames(p, idPattern = /^P\d+$/) {
     };
     checkPlan(p.currentPlan);
     for (const n of Object.keys(p.currentStats || {})) if (!ok(n)) bad.push('stats');
+    for (const o of Object.values(p.rthHours || {})) for (const n of Object.keys(o || {})) if (!ok(n)) bad.push('rth');
     for (const e of Object.values(p.plans || {})) {
         checkPlan(e.plan);
         for (const n of Object.keys(e.stats || {})) if (!ok(n)) bad.push('stats');
@@ -163,7 +164,7 @@ async function ghReadFileV1(file) {
         if (!plan) return plan;
         const out = {};
         for (const [k, v] of Object.entries(plan)) {
-            const m = k.match(/^(\d+)_(AZV|Urlaub)_(.+)$/);
+            const m = k.match(/^(\d+)_(AZV|Urlaub|RTH)_(.+)$/);
             const nk = m ? `${m[1]}_${m[2]}_${nm(m[3])}` : k;
             out[nk] = typeof v === 'string' ? nm(v) : v;
         }

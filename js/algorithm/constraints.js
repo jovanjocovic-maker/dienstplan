@@ -3,6 +3,7 @@ function hasAnyAssignment(plan, emp, d) {
     for (const s of Object.keys(SHIFT_TYPES)) { if (plan[`${d}_${s}`] === emp) return true; }
     if (plan[`${d}_AZV_${emp}`]) return true;
     if (plan[`${d}_Urlaub_${emp}`]) return true;
+    if (plan[`${d}_RTH_${emp}`]) return true;
     return false;
 }
 
@@ -25,9 +26,10 @@ function getPrevMonthCarry() {
     // Arbeitstage am Stück am Ende des Vormonats
     const shifts = Object.keys(SHIFT_TYPES);
     const ids = new Set(Object.values(prev).filter(v => typeof v === 'string'));
+    for (const k of Object.keys(prev)) { const mt = k.match(/^\d+_RTH_(.+)$/); if (mt) ids.add(mt[1]); }
     for (const id of ids) {
         let n = 0;
-        for (let d = last; d >= 1 && shifts.some(s => prev[`${d}_${s}`] === id); d--) n++;
+        for (let d = last; d >= 1 && (shifts.some(s => prev[`${d}_${s}`] === id) || prev[`${d}_RTH_${id}`]); d--) n++;
         if (n) res.trailingWork.set(id, n);
         let k = 0;
         for (let d = last; d >= 1 && (prev[`${d}_Nacht`] === id || prev[`${d}_WE_Nacht`] === id); d--) k++;
@@ -39,6 +41,7 @@ function getPrevMonthCarry() {
 // Hat der Mitarbeiter an Tag d einen Dienst (kein AZV/Urlaub)?
 function worksOn(plan, emp, d) {
     for (const s of Object.keys(SHIFT_TYPES)) if (plan[`${d}_${s}`] === emp) return true;
+    if (plan[`${d}_RTH_${emp}`]) return true;
     return false;
 }
 
@@ -62,6 +65,20 @@ function tooManyNights(plan, emp, d) {
     let after = 0;
     for (let y = d + 1; night(y); y++) after++;
     return before + 1 + after > MAX_NIGHTS_IN_ROW;
+}
+
+// Was steht am Tag k des Folgemonats fest? (RTH-Wunsch oder vorhandener Plan)
+// Liefert 'early' (Früh-/Tagdienst/RTH), 'night', 'late' oder ''
+function nextMonthDay(emp, k) {
+    const nm = addMonths(monthKey(), 1);
+    const [ny, nmm] = nm.split('-').map(Number);
+    if (data.wishes[`${ny}-${nmm}-${k}`]?.[emp] === 'RTH') return 'early';
+    const np = data.plans && data.plans[nm] && data.plans[nm].plan;
+    if (!np) return '';
+    if (np[`${k}_RTH_${emp}`] || ['Frueh', 'Frueh2', 'WE_Tag'].some(s => np[`${k}_${s}`] === emp)) return 'early';
+    if (np[`${k}_Nacht`] === emp || np[`${k}_WE_Nacht`] === emp) return 'night';
+    if (np[`${k}_Spaet`] === emp) return 'late';
+    return '';
 }
 
 function canWork(emp, d, shift, plan, mustAZV, canSpaetOrAZV, holidays) {
@@ -91,12 +108,18 @@ function canWork(emp, d, shift, plan, mustAZV, canSpaetOrAZV, holidays) {
     // Tag danach muss frei sein, übernächster Tag nur Spät oder frei
     if (shift === 'Nacht' || shift === 'WE_Nacht') {
         if (tooManyNights(plan, emp, d)) return false;
-        if (['Frueh', 'Frueh2', 'Spaet', 'WE_Tag'].some(s => plan[`${d+1}_${s}`] === emp)) return false;
+        if (['Frueh', 'Frueh2', 'Spaet', 'WE_Tag'].some(s => plan[`${d+1}_${s}`] === emp) || plan[`${d+1}_RTH_${emp}`]) return false;
         const nightNext = plan[`${d+1}_Nacht`] === emp || plan[`${d+1}_WE_Nacht`] === emp;
-        if (!nightNext && ['Frueh', 'Frueh2', 'WE_Tag', 'Nacht', 'WE_Nacht'].some(s => plan[`${d+2}_${s}`] === emp)) return false;
+        if (!nightNext && (['Frueh', 'Frueh2', 'WE_Tag', 'Nacht', 'WE_Nacht'].some(s => plan[`${d+2}_${s}`] === emp) || plan[`${d+2}_RTH_${emp}`])) return false;
     }
     // Spätdienst nicht, wenn am nächsten Tag schon ein Frühdienst eingetragen ist (z. B. aus Wunsch)
-    if (shift === 'Spaet' && ['Frueh', 'Frueh2', 'WE_Tag'].some(s => plan[`${d+1}_${s}`] === emp)) return false;
+    if (shift === 'Spaet' && (['Frueh', 'Frueh2', 'WE_Tag'].some(s => plan[`${d+1}_${s}`] === emp) || plan[`${d+1}_RTH_${emp}`])) return false;
+    // Monatsende: Folgemonat (RTH-Wunsch oder vorhandener Plan) berücksichtigen
+    const lastDay = getDaysInMonth(data.currentYear, data.currentMonth);
+    if (shift === 'Spaet' && d === lastDay && nextMonthDay(emp, 1) === 'early') return false;
+    if ((shift === 'Nacht' || shift === 'WE_Nacht') && d === lastDay && ['early', 'late'].includes(nextMonthDay(emp, 1))) return false;
+    if ((shift === 'Nacht' || shift === 'WE_Nacht') && d === lastDay && ['early', 'night'].includes(nextMonthDay(emp, 2))) return false;
+    if ((shift === 'Nacht' || shift === 'WE_Nacht') && d === lastDay - 1 && !(plan[`${lastDay}_Nacht`] === emp || plan[`${lastDay}_WE_Nacht`] === emp) && ['early', 'night'].includes(nextMonthDay(emp, 1))) return false;
     // Spätdienst am letzten Tag des Vormonats → kein Frühdienst am 1.
     if (d === 1 && prevMonthCarry && prevMonthCarry.lastSpaet.has(emp) && (shift === 'Frueh' || shift === 'Frueh2' || shift === 'WE_Tag')) return false;
     
