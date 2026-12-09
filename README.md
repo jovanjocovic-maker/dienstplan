@@ -74,3 +74,4 @@ tools/build.py             Pravi dist/dienstplaner.html
 - **v15.6** – skraćenice (Kürzel) – povučeno u v15.7.
 - **v15.7** – bez skraćenica; svuda prava imena. Primer-tim u kodu bez pravih imena. (Anonimizacija za GitHub ide preko šifrovanja u sledećem koraku.)
 - **v15.8** – GitHub-Speicher: podaci u privatnom repou `dienstplan-daten` (`daten.json`). Imena zamenjena sa M1, M2… i šifrovana lozinkom. Lozinka se nigde ne čuva. Token se čuva u browseru. Automatsko snimanje posle svake izmene.
+- **v15.9** – ispravka: imena obrisanih radnika (u željama, planu, statistici) sada se takođe šifruju (X1, X2…). Sigurnosna provera prekida slanje ako bilo gde ostane čitljivo ime.

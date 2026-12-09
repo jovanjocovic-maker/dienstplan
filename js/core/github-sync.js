@@ -73,9 +73,51 @@ async function ghPutFile(fileObj, retry = true) {
 }
 
 // ---------- Namen ersetzen (Pseudonymisierung) ----------
+// Alle Namen, die irgendwo in den Daten vorkommen (auch von gelöschten Mitarbeitern)
+const PLAN_PERSON_KEY = /^(\d+)_(AZV|Urlaub)_(.+)$/;
+const NOT_A_PERSON = new Set(['SAAL']);
+
+function ghCollectNames() {
+    const all = new Set();
+    const add = n => { if (typeof n === 'string' && n && !NOT_A_PERSON.has(n)) all.add(n); };
+    for (const e of data.employees || []) add(e.name);
+    for (const w of Object.values(data.wishes || {})) for (const n of Object.keys(w || {})) add(n);
+    for (const r of data.permanentRules || []) add(r.employee);
+    for (const [k, v] of Object.entries(data.currentPlan || {})) {
+        const m = k.match(PLAN_PERSON_KEY);
+        if (m) add(m[3]);
+        if (typeof v === 'string') add(v);
+    }
+    for (const n of Object.keys(data.currentStats || {})) add(n);
+    return all;
+}
+
+function ghFindPlainNames(p) {
+    const ok = x => /^[MX]\d+$/.test(x) || NOT_A_PERSON.has(x);
+    const bad = [];
+    for (const e of p.employees || []) if ('name' in e || !ok(e.id)) bad.push('employee');
+    for (const w of Object.values(p.wishes || {})) for (const n of Object.keys(w || {})) if (!ok(n)) bad.push('wish');
+    for (const r of p.permanentRules || []) if (!ok(r.employee)) bad.push('rule');
+    for (const [k, v] of Object.entries(p.currentPlan || {})) {
+        const m = k.match(PLAN_PERSON_KEY);
+        if (m && !ok(m[3])) bad.push('planKey');
+        if (typeof v === 'string' && !ok(v)) bad.push('plan');
+    }
+    for (const n of Object.keys(p.currentStats || {})) if (!ok(n)) bad.push('stats');
+    return bad;
+}
+
 async function ghBuildFile() {
+    // IDs: M1, M2 … = aktuelles Team; X1, X2 … = Namen, die nur noch in alten Daten stehen
     const ids = new Map();
     data.employees.forEach((e, i) => ids.set(e.name, 'M' + (i + 1)));
+    const others = [];
+    for (const n of ghCollectNames()) {
+        if (ids.has(n)) continue;
+        const x = 'X' + (others.length + 1);
+        ids.set(n, x);
+        others.push({ id: x, nameEnc: await encryptText(ghKey, n) });
+    }
     const id = n => ids.get(n) || n;
 
     const employees = [];
@@ -105,7 +147,11 @@ async function ghBuildFile() {
         for (const [n, v] of Object.entries(st)) out[id(n)] = v;
         return out;
     };
-    const payload = { ...data, employees, wishes, permanentRules, currentPlan: mapPlan(data.currentPlan), currentStats: mapStats(data.currentStats) };
+    const payload = { ...data, employees, others, wishes, permanentRules, currentPlan: mapPlan(data.currentPlan), currentStats: mapStats(data.currentStats) };
+
+    // Sicherheitsprüfung: an jeder Stelle, an der eine Person steht, darf nur eine ID (M1, X1 …) stehen
+    const bad = ghFindPlainNames(payload);
+    if (bad.length) throw new Error('Sicherheitsprüfung: Name nicht verschlüsselt – Hochladen abgebrochen');
 
     return {
         format: GH_FILE_FORMAT,
@@ -126,6 +172,9 @@ async function ghReadFile(file) {
         const name = await decryptText(ghKey, nameEnc);
         names.set(id, name);
         employees.push({ ...rest, name });
+    }
+    for (const o of p.others || []) {
+        names.set(o.id, await decryptText(ghKey, o.nameEnc));
     }
     const nm = x => names.get(x) || x;
     const wishes = {};
@@ -150,6 +199,7 @@ async function ghReadFile(file) {
         for (const [x, v] of Object.entries(st)) out[nm(x)] = v;
         return out;
     };
+    delete p.others;
     return { ...p, employees, wishes, permanentRules, currentPlan: mapPlan(p.currentPlan), currentStats: mapStats(p.currentStats), savedAt: file.savedAt };
 }
 
