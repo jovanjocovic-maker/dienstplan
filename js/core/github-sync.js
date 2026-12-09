@@ -194,6 +194,7 @@ async function ghUpload() {
         ghSyncedAt = savedAt;
         ghLastSync = new Date();
         ghState = 'connected';
+        ghRememberLock();
     } catch (err) {
         if (err instanceof GhConflictError) { ghShowConflict(); return; }
         ghState = 'error';
@@ -216,6 +217,7 @@ async function ghApplyRemote(file, sha) {
     ghSyncedAt = data.savedAt || 0;
     ghLastSync = new Date();
     ghState = 'connected';
+    ghRememberLock();
     renderGitHubStatus();
 }
 
@@ -277,12 +279,15 @@ function scheduleGitHubSync() {
 
 // ---------- Entsperren ----------
 function openGitHubUnlock() {
+    document.getElementById('ghLaterBtn').style.display = screenLocked ? 'none' : '';
     document.getElementById('ghPassword').value = '';
     document.getElementById('ghPassword2').value = '';
     document.getElementById('ghPassword2Group').style.display = ghNewStorage ? '' : 'none';
     document.getElementById('ghUnlockInfo').textContent = ghNewStorage
         ? 'Noch keine Daten auf GitHub. Lege jetzt ein Passwort fest (zweimal eingeben). Ohne dieses Passwort können die Namen nicht wiederhergestellt werden!'
-        : 'Passwort eingeben, um die Daten von GitHub zu laden.';
+        : screenLocked
+            ? `Automatisch gesperrt nach ${AUTO_LOCK_MINUTES} Minuten ohne Bedienung. Passwort eingeben, um weiterzuarbeiten.`
+            : 'Passwort eingeben, um die Daten von GitHub zu laden.';
     openModal('ghUnlockModal');
     setTimeout(() => document.getElementById('ghPassword').focus(), 50);
 }
@@ -307,10 +312,12 @@ async function unlockGitHub() {
             if (!data.savedAt) data.savedAt = Date.now();
             await ghPutFile(await ghBuildFile());
             ghSyncedAt = data.savedAt;
+            ghRememberLock();
             ghNewStorage = false;
             ghLastSync = new Date();
             ghState = 'connected';
             closeModal('ghUnlockModal');
+            unlockScreen();
             showToast('GitHub-Speicher eingerichtet!', 'success');
         } else {
             if (file.format !== GH_FILE_FORMAT && file.format !== GH_FILE_FORMAT_V1) throw new Error('Unbekanntes Dateiformat');
@@ -321,6 +328,8 @@ async function unlockGitHub() {
             ghKey = key; ghSalt = file.salt; ghSha = sha;
             const remote = await ghReadFile(file);
             closeModal('ghUnlockModal');
+            unlockScreen();
+            lastActivity = Date.now();
             // Browser-Daten gelten nur als „neuer“, wenn sie schon einmal mit diesem
             // Repository verbunden waren – sonst würden z. B. Beispieldaten die echten überschreiben.
             const linked = data.ghLinked === ghRepoId();
@@ -334,8 +343,20 @@ async function unlockGitHub() {
             }
         }
     } catch (err) {
-        ghState = 'error';
-        showToast('⚠️ ' + err.message, 'error');
+        // Kein Internet: Passwort mit dem gespeicherten Prüfwert prüfen und offline weiterarbeiten
+        const offline = err instanceof TypeError ? await ghUnlockOffline(pw) : false;
+        if (offline === true) {
+            closeModal('ghUnlockModal');
+            unlockScreen();
+            lastActivity = Date.now();
+            ghState = 'error';
+            showToast('Offline entsperrt – Änderungen werden gespeichert, sobald GitHub erreichbar ist', 'error');
+        } else if (offline === 'wrong') {
+            showToast('Falsches Passwort!', 'error');
+        } else {
+            ghState = 'error';
+            showToast('⚠️ ' + err.message, 'error');
+        }
     } finally {
         btn.disabled = false; btn.textContent = '🔓 Entsperren';
         renderGitHubStatus();
@@ -343,10 +364,39 @@ async function unlockGitHub() {
 }
 
 function lockGitHub() {
-    ghKey = null; ghState = ghConfigured() ? 'locked' : 'off';
-    renderGitHubStatus();
-    showToast('Gesperrt', 'success');
+    lockScreen(false);
 }
+
+// ---------- Sperren (manuell oder automatisch nach Inaktivität) ----------
+let screenLocked = false;
+let lastActivity = Date.now();
+
+async function lockScreen(auto) {
+    if (!ghConfigured() || screenLocked) return;
+    // Noch nicht hochgeladene Änderungen zuerst speichern
+    if (ghKey && ghHasUnsyncedChanges()) { clearTimeout(ghTimer); try { await ghUpload(); } catch (e) {} }
+    ghKey = null;
+    ghState = 'locked';
+    screenLocked = true;
+    document.body.classList.add('app-locked');
+    renderGitHubStatus();
+    openGitHubUnlock();
+    if (!auto) showToast('Gesperrt', 'success');
+}
+
+function unlockScreen() {
+    screenLocked = false;
+    document.body.classList.remove('app-locked');
+}
+
+['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll', 'wheel'].forEach(ev =>
+    document.addEventListener(ev, () => { lastActivity = Date.now(); }, { passive: true }));
+
+function checkAutoLock() {
+    if (ghKey && !screenLocked && Date.now() - lastActivity > AUTO_LOCK_MINUTES * 60000) lockScreen(true);
+}
+setInterval(checkAutoLock, 30000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkAutoLock(); });
 
 // ---------- Einstellungen ----------
 function connectGitHub() {
@@ -375,8 +425,46 @@ function removeGitHubToken() {
 function initGitHub() {
     ghLoadSettings();
     ghState = ghConfigured() ? 'locked' : 'off';
+    if (ghConfigured()) {
+        // Mit GitHub-Speicher startet die App gesperrt (Daten erst nach Passwort sichtbar)
+        screenLocked = true;
+        document.body.classList.add('app-locked');
+    }
     renderGitHubStatus();
     if (ghConfigured()) openGitHubUnlock();
+}
+
+// ---------- Passwortprüfung ohne Internet ----------
+// Gespeichert wird nur ein verschlüsselter Prüfwert (kein Passwort, keine Namen).
+const GH_LOCK_KEY = 'dienstplaner_github_lock';
+
+async function ghRememberLock() {
+    if (!ghKey || !ghSalt) return;
+    try {
+        localStorage.setItem(GH_LOCK_KEY, JSON.stringify({
+            salt: ghSalt, iterations: CRYPTO_ITERATIONS, check: await encryptText(ghKey, CRYPTO_CHECK_TEXT), sha: ghSha
+        }));
+    } catch (e) {}
+}
+
+async function ghUnlockOffline(pw) {
+    let lock = null;
+    try { lock = JSON.parse(localStorage.getItem(GH_LOCK_KEY)); } catch (e) {}
+    if (!lock) return false;
+    const key = await deriveKey(pw, lock.salt, lock.iterations || CRYPTO_ITERATIONS);
+    try { if ((await decryptText(key, lock.check)) !== CRYPTO_CHECK_TEXT) return 'wrong'; } catch (e) { return 'wrong'; }
+    ghKey = key; ghSalt = lock.salt; ghSha = lock.sha || null;
+    return true;
+}
+
+// Gerät abmelden: Token und Daten in diesem Browser löschen (Daten auf GitHub bleiben)
+function ghLogoutDevice() {
+    askConfirm('Dieses Gerät abmelden?', 'Token und alle Dienstplan-Daten in diesem Browser werden gelöscht. Die Daten auf GitHub bleiben erhalten und können mit Token und Passwort wieder geladen werden.', 'Abmelden', () => {
+        try {
+            for (const k of Object.keys(localStorage)) if (k.startsWith('dienstplaner')) localStorage.removeItem(k);
+        } catch (e) {}
+        location.reload();
+    });
 }
 
 // ---------- Anzeige ----------

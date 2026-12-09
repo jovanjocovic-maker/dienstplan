@@ -179,3 +179,6 @@ main { padding: 16px; max-width: 1200px; margin: 0 auto; }
 /* Dauerhafter Hinweis oben */
 .app-banner { position: sticky; top: 0; z-index: 2000; background: #fef3c7; color: #78350f; border-bottom: 2px solid #f59e0b; padding: 10px 14px; font-size: 13px; gap: 10px; align-items: flex-start; justify-content: space-between; }
 .app-banner button { background: none; border: none; font-size: 16px; cursor: pointer; color: inherit; }
+
+/* Gesperrt: Inhalt unkenntlich, nur Passwort-Dialog bedienbar */
+body.app-locked header, body.app-locked main, body.app-locked nav, body.app-locked .tabs { filter: blur(12px); pointer-events: none; user-select: none; }

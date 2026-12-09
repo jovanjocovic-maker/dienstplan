@@ -21,6 +21,9 @@ const MAX_CONSECUTIVE_WORKDAYS = 6;
 // Höchstens so viele Nachtdienste am Stück (Algorithmus)
 const MAX_NIGHTS_IN_ROW = 3;
 
+// Automatisch sperren nach so vielen Minuten ohne Bedienung (nur mit GitHub-Speicher)
+const AUTO_LOCK_MINUTES = 15;
+
 const MONTHS = ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
 const DAYS = ['Mo','Di','Mi','Do','Fr','Sa','So'];
 
