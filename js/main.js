@@ -8,10 +8,11 @@ function init() {
         if(parsed.employees) data.employees = parsed.employees; 
         data = { ...data, ...parsed };
     }
+    if (ensureKuerzel()) saveLocalOnly();
     updateMonthLabel();
     renderAll();
     initDataFile();
 }
 
-function renderAll() { renderEmployees(); renderPlan(); }
+function renderAll() { ensureKuerzel(); renderEmployees(); renderPlan(); }
 document.addEventListener('DOMContentLoaded', init);

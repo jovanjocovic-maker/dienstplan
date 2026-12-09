@@ -3,7 +3,7 @@
 function renderWishes() {
     const sel = document.getElementById('wishEmp');
     const cv = sel.value;
-    sel.innerHTML = data.employees.filter(e => e.percent > 0).map(e => `<option value="${e.name}">${e.name}</option>`).join('');
+    sel.innerHTML = data.employees.filter(e => e.percent > 0).map(e => `<option value="${e.name}">${e.kuerzel || e.name} – ${e.name}</option>`).join('');
     if (cv && data.employees.some(e => e.name === cv)) sel.value = cv;
     renderWishCalendar();
     renderWishList();
@@ -54,7 +54,7 @@ function renderWishList() {
     let wishes = [];
     for (let d = 1; d <= days; d++) { const dk = `${data.currentYear}-${data.currentMonth}-${d}`; for (const [emp, w] of Object.entries(data.wishes[dk] || {})) wishes.push({ d, emp, w, dk }); }
     document.getElementById('wishList').innerHTML = wishes.length === 0 ? '<div style="text-align:center;color:var(--text-muted)">Keine Wünsche</div>' :
-        wishes.map(x => `<div class="rule-item"><div><div class="rule-name">${x.emp}</div><div class="rule-details">${x.d}. ${MONTHS[data.currentMonth-1]}: ${label(x.w)}</div></div><button class="btn-icon danger" onclick="deleteWish('${x.dk}','${x.emp}')">✕</button></div>`).join('');
+        wishes.map(x => `<div class="rule-item"><div><div class="rule-name">${kz(x.emp)}</div><div class="rule-details">${x.d}. ${MONTHS[data.currentMonth-1]}: ${label(x.w)}</div></div><button class="btn-icon danger" onclick="deleteWish('${x.dk}','${x.emp}')">✕</button></div>`).join('');
 }
 
 function deleteWish(dk, emp) { if (data.wishes[dk]) { delete data.wishes[dk][emp]; if (Object.keys(data.wishes[dk]).length === 0) delete data.wishes[dk]; } saveData(); renderWishes(); }

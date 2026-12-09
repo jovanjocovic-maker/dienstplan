@@ -1,12 +1,13 @@
 // Anwendungsdaten (data) und aktuelle Auswahl in der Oberfläche
 let data = {
     employees: [
-        { name: 'Hagen', percent: 100, vacation: 30, role: 'FA' },
-        { name: 'Karl', percent: 80, vacation: 30, role: 'FA' },
-        { name: 'Birgit', percent: 80, vacation: 30, role: 'FA' },
-        { name: 'Jovan', percent: 100, vacation: 30, role: 'FA' },
-        { name: 'Constantin', percent: 100, vacation: 30, role: 'AA' },
-        { name: 'Katja', percent: 80, vacation: 30, role: 'AA' }
+        // Beispiel-Team (wird durch gespeicherte Daten ersetzt)
+        { name: 'Facharzt 1', kuerzel: 'FA1', percent: 100, vacation: 30, role: 'FA' },
+        { name: 'Facharzt 2', kuerzel: 'FA2', percent: 80, vacation: 30, role: 'FA' },
+        { name: 'Facharzt 3', kuerzel: 'FA3', percent: 80, vacation: 30, role: 'FA' },
+        { name: 'Facharzt 4', kuerzel: 'FA4', percent: 100, vacation: 30, role: 'FA' },
+        { name: 'Assistenzarzt 1', kuerzel: 'AA1', percent: 100, vacation: 30, role: 'AA' },
+        { name: 'Assistenzarzt 2', kuerzel: 'AA2', percent: 80, vacation: 30, role: 'AA' }
     ],
     wishes: {},
     saalNights: {},

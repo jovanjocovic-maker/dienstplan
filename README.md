@@ -23,6 +23,7 @@ css/style.css              Izgled (boje, raspored)
 
 js/core/                   Osnova – koriste je svi ostali delovi
   config.js                Tipovi smena (sati, oznake), meseci, dani
+  kuerzel.js               Skraćenice radnika (predlog, provera, prikaz)
   state.js                 Podaci aplikacije (zaposleni, želje, pravila, plan)
   storage.js               Čuvanje u browseru + Backup/Restore (JSON)
   datafile.js              Automatsko čuvanje u JSON fajl (Edge/Chrome), npr. na mrežnom disku
@@ -68,3 +69,4 @@ tools/build.py             Pravi dist/dienstplaner.html
 - **v15.3** – praznici samo za Sachsen (§ 1 SächsSFG): dodat Reformationstag; izbačeni Hl. Drei Könige, Allerheiligen, Fronleichnam, Ostersonntag, Pfingstsonntag. Ispravljen Buß- und Bettag (bio pogrešan kad 23.11. pada u sredu, npr. 2033).
 - **v15.4** – izmena profila radnika (✏️: ime, procenat, godišnji, uloga). Promena imena se prenosi u želje, pravila i plan. Čuvanje otpornije na greške + zahtev browseru da trajno čuva podatke.
 - **v15.5** – „Datendatei“: svi podaci se automatski čuvaju u `Dienstplan_Daten.json` (npr. lični folder na mrežnom disku na poslu). Posle restarta browsera jedan klik „Weiter mit …“. Novije podatke (fajl ili browser) uvek pobeđuju.
+- **v15.6** – skraćenica (Kürzel) u profilu pored imena. Plan, statistika i Excel prikazuju samo Kürzel. Predlog iz imena, može ručno. Stari podaci dobijaju Kürzel automatski. Primer-tim u kodu bez pravih imena.
