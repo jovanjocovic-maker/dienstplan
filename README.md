@@ -1,16 +1,17 @@
 # Jovans Dienstplaner
 
-Plan dežurstava za anesteziju (FA/AA, Früh/Spät/Nacht, vikend, AZV, Saal-noći).
+Plan dežurstava za anesteziju (FA/AA, Früh/Spät/Nacht, vikend/praznik, AZV, RTH).
 
 ## Kako se otvara
 
-| Gde | Koji fajl |
+| Gde | Šta |
 |---|---|
-| GitHub Pages: https://jovanjocovic-maker.github.io/dienstplan/ | `index.html` |
-| Računar, NAS | `index.html` (učitava fajlove iz `css/` i `js/`) |
-| iPad / iPhone (iz aplikacije Fajlovi) | `dist/dienstplaner.html` – sve u jednom fajlu |
+| Na poslu, bilo koji računar | https://jovanjocovic-maker.github.io/dienstplan/ |
+| Bez interneta / iPad iz aplikacije Fajlovi | `dist/dienstplaner.html` – sve u jednom fajlu |
 
-Posle svake izmene u `css/` ili `js/` napravi novi jedan-fajl:
+Aplikacija ne treba internet (Excel biblioteka je ugrađena). Internet treba samo za GitHub-Speicher.
+
+Posle svake izmene u `css/`, `js/` ili `vendor/` napravi novi jedan-fajl:
 
 ```
 python3 tools/build.py
@@ -19,55 +20,66 @@ python3 tools/build.py
 ## Gde je šta
 
 ```
-index.html                 HTML struktura (kartice, forme, modali)
-css/style.css              Izgled (boje, raspored)
+index.html                 HTML struktura (kartice, forme, prozori)
+css/style.css              Izgled (boje, raspored, štampa)
+vendor/xlsx.full.min.js    Excel biblioteka (SheetJS 0.18.5, Apache-2.0)
 
 js/core/                   Osnova – koriste je svi ostali delovi
-  config.js                Tipovi smena (sati, oznake), meseci, dani
-  (features/profile.js)     Profil radnika: prekovremeni (prenos + ručna izmena), prosek 6 meseci, godišnji, želje
-  employees-model.js       Radnici: stalni ID (P1…), važenje po mesecima, istorija procenta/uloge, čuvanje 2 godine
-  plans.js                 Planovi po mesecima (data.plans["2026-12"])
-  state.js                 Podaci aplikacije (zaposleni, želje, pravila, plan)
-  storage.js               Čuvanje u browseru + Backup/Restore (JSON)
-  crypto.js                Šifrovanje (AES-256-GCM, ključ iz lozinke – PBKDF2)
-  github-sync.js           Čuvanje na GitHub-u (privatni repo), imena šifrovana
-  datafile.js              Automatsko čuvanje u JSON fajl (Edge/Chrome), npr. na mrežnom disku
+  config.js                Smene (sati), oznake, pravila (max. dana zaredom, max. noćnih, auto-zaključavanje)
+  state.js                 Podaci aplikacije
+  plans.js                 Planovi po mesecima, zaključani meseci
+  employees-model.js       Radnici: stalni ID, važenje po mesecima, istorija procenta/uloge, čuvanje 2 godine
   holidays.js              Praznici (samo Sachsen)
-  dates.js                 Pomoćne funkcije za datume (vikend, dan u nedelji)
+  rth.js                   RTH: izlazak/zalazak sunca u Lajpcigu, sati
+  dates.js                 Pomoćne funkcije za datume
+  storage.js               Čuvanje u browseru, Rückgängig, Backup
+  crypto.js                Šifrovanje (AES-256-GCM, ključ iz lozinke – PBKDF2)
+  github-sync.js           GitHub-Speicher: šifrovana imena, sukob dva uređaja, zaključavanje
 
-js/ui/ui.js                Toast poruke, prozori, promena meseca i kartica
+js/ui/ui.js                Poruke, prozori, promena meseca, štampa
 
-js/features/               Kartice aplikacije
-  employees.js             Team: dodavanje/brisanje zaposlenih
-  wishes.js                Wünsche: želje (Urlaub, FREI, KEIN_…)
-  rules.js                 Regeln: trajna pravila po danu u nedelji
+js/features/               Kartice
+  employees.js             Team: dodavanje / izmena / uklanjanje od meseca
+  profile.js               Profil: prekovremeni (prenos), prosek 6 meseci, godišnji, želje
+  wishes.js                Wünsche: dani ili period (od–do)
+  rules.js                 Regeln: trajna pravila
 
-js/algorithm/              Algoritam za pravljenje plana
-  generate.js              150 simulacija, bira najbolju
-  simulate.js              Jedna simulacija: faze 0–8 + bodovanje
-  constraints.js           Ko sme da radi kada (canWork), odmor posle noćne
+js/algorithm/              Algoritam
+  generate.js              150 simulacija, najbolja pobeđuje; mesec se pamti pri kliku
+  fairness.js              Balans sati, pravednost 6 meseci, noćne po procentu
+  simulate.js              Jedna simulacija (faze) + bodovanje
+  constraints.js           Ko sme da radi kada: odmor, prelaz meseca, max. dana/noćnih
 
-js/plan/                   Prikaz i ručna izmena plana
-  render.js                Tabela plana + statistika
-  edit.js                  Klik na ćeliju → promena smene
-  stats.js                 Ponovno računanje statistike
-
+js/plan/                   Prikaz plana, ručna izmena (bez ograničenja), statistika
 js/export/excel.js         Excel export
-
-js/main.js                 Start aplikacije
+js/main.js                 Start
 
 tools/build.py             Pravi dist/dienstplaner.html
+tests/                     Automatski testovi (vidi dole)
 ```
+
+## Testovi
+
+Jednom: `pip install playwright` i `python -m playwright install chromium`.
+
+```
+python3 tools/build.py
+python3 tests/run_all.py            # svi testovi (~1,5 min)
+python3 tests/run_all.py --stress   # + stres test algoritma (~5 min)
+```
+
+GitHub se u testovima simulira – ništa se ne šalje na internet.
 
 ## Pravila za izmene
 
 - Jedna izmena = jedan fajl (ili što manje fajlova).
 - Redosled `<script>` tagova u `index.html` je bitan: core → ui → features → algorithm → plan → export → main.
-- Podaci u browseru se čuvaju pod ključem `dienstplaner_v15` – ne menjati bez migracije, inače se gube sačuvani podaci.
+- Ključ u browseru `dienstplaner_v15` ne menjati – inače se gube sačuvani podaci.
+- Posle izmene: `python3 tools/build.py` i `python3 tests/run_all.py`.
 
 ## Verzije
 
-- **v15** – original, jedan fajl (commit `f2a7238`)
+- **v15** – original, jedan fajl (commit `f2a7238`, tag `v15-original`)
 - **v15.1** – isti kod, samo raspoređen u foldere. Ponašanje identično.
 - **v15.2** – cela aplikacija na nemačkom (dugmad, poruke, komentari u kodu). Interni ključevi (Frueh, KEIN_Nacht…) ostali isti zbog sačuvanih podataka; prikazuju se preko `LABELS` u `js/core/config.js`. „Ferien“ → „Feiertage“.
 - **v15.3** – praznici samo za Sachsen (§ 1 SächsSFG): dodat Reformationstag; izbačeni Hl. Drei Könige, Allerheiligen, Fronleichnam, Ostersonntag, Pfingstsonntag. Ispravljen Buß- und Bettag (bio pogrešan kad 23.11. pada u sredu, npr. 2033).
@@ -86,3 +98,10 @@ tools/build.py             Pravi dist/dienstplaner.html
 - **v16.6** – ispravke pravila odmora u algoritmu: nema Spät ako sutra već postoji Früh (iz želje); nema noćne ako posle nje već postoji dnevna smena ili noćna 2 dana kasnije; Spät na 2. dan posle noćne poštuje želje, trajna pravila i odmor. Stres test: 300 scenarija bez kršenja pravila.
 - **v16.7** – najviše 6 radnih dana zaredom (algoritam, uključujući kraj prethodnog meseca; podešava se u config.js: MAX_CONSECUTIVE_WORKDAYS). Dva uređaja: izmene se više ne prepisuju bez pitanja – pri sukobu bira se „učitaj sa drugog uređaja“ ili „zadrži moje“; pri povratku u aplikaciju automatski se učitavaju izmene sa drugog uređaja.
 - **v16.8** – plan se uvek pravi za mesec na kom je kliknuto „Generieren“; tokom pravljenja ◀ ▶ i „Generieren“ su zaključani; plan pamti svoj mesec. Ispravka: blok noćnih se ceo računa u pravilo „najviše 6 dana zaredom“.
+- **v16.9** – Datendatei uklonjena. Excel biblioteka ugrađena, bez Google fontova – radi bez interneta.
+- **v16.10** – trajno upozorenje kad browser ne može da čuva; kopija oštećenih podataka; najviše 3 noćne zaredom.
+- **v16.11** – sa GitHub-om aplikacija počinje zaključana; auto-zaključavanje posle 15 min; otključavanje i bez interneta; „Dieses Gerät abmelden“.
+- **v16.12** – algoritam: balans prekovremenih (±25 % mesečno), pravednost noćnih i vikenda kroz 6 meseci, granica noćnih po procentu.
+- **v16.13** – RTH (helikopter): od 7:00 / izlaska sunca do zalaska (Lajpcig), ručna ispravka sati.
+- **v16.14** – želje za period, zaključavanje meseca, Rückgängig (30 koraka), štampa/PDF.
+- **v16.15** – testovi u repou (`tests/`), čišćenje koda, README.

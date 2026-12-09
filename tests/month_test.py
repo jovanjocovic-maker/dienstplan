@@ -1,0 +1,25 @@
+import json, base64, time, random, shutil
+from common import *
+with sync_playwright() as p:
+    b=launch(p); pg=b.new_page(); errs=[]; pg.on("pageerror", lambda e: errs.append(str(e)))
+    offline(pg)
+    pg.goto(URL); pg.wait_for_timeout(300)
+    start = pg.evaluate("monthKey()")
+    pg.click("text=🎲 Generieren")
+    dis = pg.evaluate("[document.getElementById('monthNext').disabled, document.querySelector('.btn-generate').disabled]")
+    check("Tokom generisanja ◀ ▶ i Generieren zaključani", all(dis), str(dis))
+    check("Poruka 'Erstelle Plan für …'", "Erstelle Plan für" in pg.inner_text("#toast"), pg.inner_text("#toast"))
+    pg.click("#monthNext", force=True); pg.evaluate("changeMonth(1)")
+    pg.wait_for_function("document.getElementById('toast').textContent.startsWith('Fertig')", timeout=20000)
+    check("Plan sačuvan za mesec na kom je kliknuto", pg.evaluate(f"!!data.plans['{start}'] && Object.keys(data.plans).length===1"), pg.evaluate("Object.keys(data.plans)"))
+    check("Ekran ostao na tom mesecu", pg.evaluate("monthKey()")==start)
+    check("Posle generisanja dugmad ponovo rade", pg.evaluate("!document.getElementById('monthNext').disabled && !document.querySelector('.btn-generate').disabled"))
+    check("Poruka sa imenom meseca", "Plan für" in pg.inner_text("#toast"), pg.inner_text("#toast"))
+    check("Plan zna svoj mesec", pg.evaluate(f"data.plans['{start}'].month")==start)
+    # confirm dialog path: open confirm, switch month via code, then confirm -> original month
+    pg.click("text=🎲 Generieren"); pg.wait_for_timeout(100)
+    pg.evaluate("changeMonth(1)"); nxt = pg.evaluate("monthKey()")
+    pg.click("#deleteBtn"); pg.wait_for_function("document.getElementById('toast').textContent.startsWith('Fertig')", timeout=20000)
+    check("Potvrda pa promena meseca: plan ide u mesec gde je kliknuto", pg.evaluate(f"!data.plans['{nxt}'] && monthKey()==='{start}'"), pg.evaluate("[monthKey(), Object.keys(data.plans)]"))
+    print("errors:", errs)
+finish()
