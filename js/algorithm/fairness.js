@@ -1,0 +1,79 @@
+// Fairness über mehrere Monate und Überstunden-Ausgleich
+//
+// - Ziel-Stunden („aim“): Soll minus Überstunden-Übertrag (aus dem Profil).
+//   Wer Plus hat, bekommt weniger Dienste, wer Minus hat, mehr –
+//   höchstens ±25 % des Monats-Solls, damit es keine Sprünge gibt.
+// - Nächte und Wochenenden werden über die letzten 6 Monate betrachtet
+//   (pro Vollzeitstelle), damit nicht immer dieselben mehr bekommen.
+// - Nacht-Grenzen richten sich nach dem Stellenanteil.
+
+const BALANCE_MAX_SHARE = 0.25;   // max. Anteil des Solls, der pro Monat ausgeglichen wird
+const FAIRNESS_MONTHS = 6;
+
+function nightLimits(percent) {
+    const p = percent / 100;
+    return { max: Math.max(2, Math.round(5 * p)), min: p >= 0.6 ? 2 : 1 };
+}
+
+// Überstunden-Übertrag am Monatsanfang (aus profile.js), begrenzt
+let _carryCache = { key: null, value: {} };
+function balanceAdjustment(id, target, mk = monthKey()) {
+    if (typeof overtimeCarry !== 'function') return 0;
+    const e = findEmployee(id);
+    if (!e) return 0;
+    // Übertrag nur einmal pro Erstellung berechnen (150 Simulationen)
+    const key = `${mk}|${Object.keys(data.plans || {}).sort().join(',')}|${data.savedAt || 0}`;
+    if (_carryCache.key !== key) _carryCache = { key, value: {} };
+    if (!(id in _carryCache.value)) {
+        try { _carryCache.value[id] = overtimeCarry(e, mk).value || 0; } catch (err) { _carryCache.value[id] = 0; }
+    }
+    const carry = _carryCache.value[id];
+    const cap = target * BALANCE_MAX_SHARE;
+    return Math.max(-cap, Math.min(cap, carry));
+}
+
+// Durchschnitt Nächte / Wochenend-Dienste pro Monat der letzten 6 Monate (nur Monate mit Plan)
+let _historyCache = { key: null, value: null };
+function historyLoad(mk = monthKey()) {
+    const key = `${mk}|${Object.keys(data.plans || {}).sort().join(',')}|${data.savedAt || 0}`;
+    if (_historyCache.key === key) return _historyCache.value;
+    const out = {};
+    for (const e of data.employees) out[e.id] = { nights: 0, weekends: 0, months: 0 };
+    for (let i = 1; i <= FAIRNESS_MONTHS; i++) {
+        const pm = addMonths(mk, -i);
+        const plan = data.plans && data.plans[pm] && data.plans[pm].plan;
+        if (!plan) continue;
+        const counted = new Set();
+        for (const [k, v] of Object.entries(plan)) {
+            if (typeof v !== 'string' || !out[v]) continue;
+            const shift = k.slice(k.indexOf('_') + 1);
+            counted.add(v);
+            if (shift === 'Nacht' || shift === 'WE_Nacht') out[v].nights++;
+            if (shift === 'WE_Tag' || shift === 'WE_Nacht') out[v].weekends++;
+        }
+        for (const e of data.employees) if (isActiveInMonth(e, pm) || counted.has(e.id)) out[e.id].months++;
+    }
+    for (const v of Object.values(out)) {
+        v.nightsPerMonth = v.months ? v.nights / v.months : null;
+        v.weekendsPerMonth = v.months ? v.weekends / v.months : null;
+    }
+    _historyCache = { key, value: out };
+    return out;
+}
+
+// Varianz-Strafe: Last pro Vollzeitstelle inkl. Historie möglichst gleich
+function fairnessPenalty(active, stats, hist) {
+    const load = (e, field, histField) => {
+        const h = hist[e.id] || {};
+        const months = h.months || 0;
+        const total = (h[histField] || 0) + stats[e.id][field];
+        return total / (months + 1) / Math.max(0.1, e.percent / 100);
+    };
+    const variance = arr => {
+        if (arr.length < 2) return 0;
+        const m = arr.reduce((a, b) => a + b, 0) / arr.length;
+        return arr.reduce((a, b) => a + (b - m) * (b - m), 0) / arr.length;
+    };
+    return variance(active.map(e => load(e, 'night', 'nights'))) * 20000
+         + variance(active.map(e => load(e, 'weekend', 'weekends'))) * 20000;
+}

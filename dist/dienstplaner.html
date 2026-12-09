@@ -2024,6 +2024,87 @@ function runGeneratePlan(target = { y: data.currentYear, m: data.currentMonth })
 }
 </script>
     <script>
+// Fairness über mehrere Monate und Überstunden-Ausgleich
+//
+// - Ziel-Stunden („aim“): Soll minus Überstunden-Übertrag (aus dem Profil).
+//   Wer Plus hat, bekommt weniger Dienste, wer Minus hat, mehr –
+//   höchstens ±25 % des Monats-Solls, damit es keine Sprünge gibt.
+// - Nächte und Wochenenden werden über die letzten 6 Monate betrachtet
+//   (pro Vollzeitstelle), damit nicht immer dieselben mehr bekommen.
+// - Nacht-Grenzen richten sich nach dem Stellenanteil.
+
+const BALANCE_MAX_SHARE = 0.25;   // max. Anteil des Solls, der pro Monat ausgeglichen wird
+const FAIRNESS_MONTHS = 6;
+
+function nightLimits(percent) {
+    const p = percent / 100;
+    return { max: Math.max(2, Math.round(5 * p)), min: p >= 0.6 ? 2 : 1 };
+}
+
+// Überstunden-Übertrag am Monatsanfang (aus profile.js), begrenzt
+let _carryCache = { key: null, value: {} };
+function balanceAdjustment(id, target, mk = monthKey()) {
+    if (typeof overtimeCarry !== 'function') return 0;
+    const e = findEmployee(id);
+    if (!e) return 0;
+    // Übertrag nur einmal pro Erstellung berechnen (150 Simulationen)
+    const key = `${mk}|${Object.keys(data.plans || {}).sort().join(',')}|${data.savedAt || 0}`;
+    if (_carryCache.key !== key) _carryCache = { key, value: {} };
+    if (!(id in _carryCache.value)) {
+        try { _carryCache.value[id] = overtimeCarry(e, mk).value || 0; } catch (err) { _carryCache.value[id] = 0; }
+    }
+    const carry = _carryCache.value[id];
+    const cap = target * BALANCE_MAX_SHARE;
+    return Math.max(-cap, Math.min(cap, carry));
+}
+
+// Durchschnitt Nächte / Wochenend-Dienste pro Monat der letzten 6 Monate (nur Monate mit Plan)
+let _historyCache = { key: null, value: null };
+function historyLoad(mk = monthKey()) {
+    const key = `${mk}|${Object.keys(data.plans || {}).sort().join(',')}|${data.savedAt || 0}`;
+    if (_historyCache.key === key) return _historyCache.value;
+    const out = {};
+    for (const e of data.employees) out[e.id] = { nights: 0, weekends: 0, months: 0 };
+    for (let i = 1; i <= FAIRNESS_MONTHS; i++) {
+        const pm = addMonths(mk, -i);
+        const plan = data.plans && data.plans[pm] && data.plans[pm].plan;
+        if (!plan) continue;
+        const counted = new Set();
+        for (const [k, v] of Object.entries(plan)) {
+            if (typeof v !== 'string' || !out[v]) continue;
+            const shift = k.slice(k.indexOf('_') + 1);
+            counted.add(v);
+            if (shift === 'Nacht' || shift === 'WE_Nacht') out[v].nights++;
+            if (shift === 'WE_Tag' || shift === 'WE_Nacht') out[v].weekends++;
+        }
+        for (const e of data.employees) if (isActiveInMonth(e, pm) || counted.has(e.id)) out[e.id].months++;
+    }
+    for (const v of Object.values(out)) {
+        v.nightsPerMonth = v.months ? v.nights / v.months : null;
+        v.weekendsPerMonth = v.months ? v.weekends / v.months : null;
+    }
+    _historyCache = { key, value: out };
+    return out;
+}
+
+// Varianz-Strafe: Last pro Vollzeitstelle inkl. Historie möglichst gleich
+function fairnessPenalty(active, stats, hist) {
+    const load = (e, field, histField) => {
+        const h = hist[e.id] || {};
+        const months = h.months || 0;
+        const total = (h[histField] || 0) + stats[e.id][field];
+        return total / (months + 1) / Math.max(0.1, e.percent / 100);
+    };
+    const variance = arr => {
+        if (arr.length < 2) return 0;
+        const m = arr.reduce((a, b) => a + b, 0) / arr.length;
+        return arr.reduce((a, b) => a + (b - m) * (b - m), 0) / arr.length;
+    };
+    return variance(active.map(e => load(e, 'night', 'nights'))) * 20000
+         + variance(active.map(e => load(e, 'weekend', 'weekends'))) * 20000;
+}
+</script>
+    <script>
 // Eine Simulation des Plans: Übergang Vormonat, Phasen 1–8 + Bewertung
 function simulate() {
     const days = getDaysInMonth(data.currentYear, data.currentMonth);
@@ -2043,8 +2124,13 @@ function simulate() {
                 target += 8 * (e.percent / 100);
             }
         }
-        stats[e.id] = { target, actual: 0, early: 0, late: 0, night: 0, weekend: 0, azv: 0 };
+        // aim = Soll minus Überstunden-Übertrag (Ausgleich, siehe fairness.js)
+        const aim = target - balanceAdjustment(e.id, target);
+        stats[e.id] = { target, aim, actual: 0, early: 0, late: 0, night: 0, weekend: 0, azv: 0 };
     }
+    const hist = historyLoad();
+    const nl = {};
+    for (const e of active) nl[e.id] = nightLimits(e.percent);
     
     const mustAZV = {};
     const canSpaetOrAZV = {};
@@ -2140,11 +2226,11 @@ function simulate() {
             let bestEmp = null, bestSize = 0, bestScore = Infinity;
             
             for (const e of active) {
-                if (stats[e.id].night >= 5) continue;
+                if (stats[e.id].night >= nl[e.id].max) continue;
                 
                 let canDo = 0;
                 const tentative = []; // Blocktage vorläufig eintragen, damit z. B. „Tage am Stück“ den ganzen Block sieht
-                for (let j = 0; j < maxBlock && stats[e.id].night + canDo < 5; j++) {
+                for (let j = 0; j < maxBlock && stats[e.id].night + canDo < nl[e.id].max; j++) {
                     const d = seq.days[i + j];
                     if (plan[`${d}_${shift}`]) break;
                     if (!canWork(e.id, d, shift, plan, mustAZV, canSpaetOrAZV, holidays)) break;
@@ -2154,8 +2240,9 @@ function simulate() {
                 for (const k of tentative) delete plan[k];
                 
                 if (canDo >= 2 || (canDo === 1 && !bestEmp)) {
-                    const needsMore = stats[e.id].night < 2;
-                    const score = (needsMore ? -1000 : 0) - canDo * 100 + stats[e.id].night * 50 + Math.random() * 10;
+                    const needsMore = stats[e.id].night < nl[e.id].min;
+                    const histN = hist[e.id]?.nightsPerMonth ?? 0;
+                    const score = (needsMore ? -1000 : 0) - canDo * 100 + stats[e.id].night * 50 + histN * 30 + Math.random() * 10;
                     if (canDo > bestSize || (canDo === bestSize && score < bestScore)) {
                         bestEmp = e; bestSize = canDo; bestScore = score;
                     }
@@ -2204,7 +2291,9 @@ function simulate() {
                     const bNeed = sb.late < 2 ? 2 - sb.late : 0;
                     if (aNeed !== bNeed) return bNeed - aNeed;
                 }
-                return (sa.actual / (sa.target || 1)) - (sb.actual / (sb.target || 1)) + (Math.random() - 0.5) * 0.1;
+                let r = (sa.actual / (sa.aim || 1)) - (sb.actual / (sb.aim || 1));
+                if (shift === 'WE_Tag') r += ((hist[a.id]?.weekendsPerMonth ?? 0) - (hist[b.id]?.weekendsPerMonth ?? 0)) * 0.05;
+                return r + (Math.random() - 0.5) * 0.1;
             });
             assignShift(plan, stats, cands[0].id, d, shift, holidays);
         }
@@ -2252,13 +2341,16 @@ function simulate() {
         }
     }
     
+    // Fairness über 6 Monate (Nächte, Wochenenden pro Vollzeitstelle)
+    score += fairnessPenalty(active, stats, hist);
+
     // Zickzack-Vermeidung
     for (const e of active) {
         const s = stats[e.id];
-        if (s.night < 2) score += (2 - s.night) * 500000;
-        if (s.night > 5) score += (s.night - 5) * 500000;
+        if (s.night < nl[e.id].min) score += (nl[e.id].min - s.night) * 500000;
+        if (s.night > nl[e.id].max) score += (s.night - nl[e.id].max) * 500000;
         if (s.late < 2) score += (2 - s.late) * 300000;
-        score += Math.pow(s.actual - s.target, 2) * 10;
+        score += Math.pow(s.actual - s.aim, 2) * 10;
         
         // Strafpunkte für jeden Wechsel des Schichttyps (Früh <-> Spät)
         let lastShiftType = null;
