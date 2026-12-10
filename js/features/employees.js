@@ -88,7 +88,7 @@ function deleteEmployee(id) {
     if (!e) return;
     const mk = monthKey();
     askConfirm('Aus dem Team entfernen?',
-        `„${e.name}“ ab ${monthLabelLong(mk)} entfernen? Frühere Monate bleiben erhalten. Dienste und Wünsche ab ${monthLabelLong(mk)} werden gelöscht.`,
+        `„${e.name}“ ab ${monthLabelLong(mk)} entfernen? Frühere Monate bleiben erhalten. Dienste und Wünsche ab ${monthLabelLong(mk)} werden gelöscht (abgeschlossene Monate bleiben unverändert).`,
         'Entfernen',
         () => {
             removeEmployeeFrom(e, mk);
@@ -115,7 +115,8 @@ function removeEmployeeFrom(e, mk) {
     // Wünsche ab diesem Monat entfernen
     for (const dk of Object.keys(data.wishes || {})) {
         const [y, m] = dk.split('-').map(Number);
-        if (`${y}-${String(m).padStart(2, '0')}` >= mk && data.wishes[dk][id] !== undefined) {
+        const wmk = `${y}-${String(m).padStart(2, '0')}`;
+        if (wmk >= mk && !isMonthLocked(wmk) && data.wishes[dk][id] !== undefined) {
             delete data.wishes[dk][id];
             if (Object.keys(data.wishes[dk]).length === 0) delete data.wishes[dk];
         }

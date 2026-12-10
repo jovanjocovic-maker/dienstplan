@@ -172,6 +172,7 @@ function spBuildPreview(parsed) {
     const desiredByEmpMonth = new Map();   // `${id}|${mk}` → Map(d → wish)
 
     for (const r of rows) {
+        if (isMonthLocked(r.mk)) continue;   // abgeschlossener Monat: Wünsche bleiben unverändert
         const emp = spFindEmployee(r, monthEmployees(r.mk));
         if (!emp) { others.set(spNormName(r.name), r.name); continue; }
         matched.add(emp.id);
@@ -202,9 +203,9 @@ function spBuildPreview(parsed) {
     }
 
     // Exportdatum gegenüber dem zuletzt übernommenen
-    const older = months.filter(mk => exportDate && data.spImports?.[mk] && exportDate < data.spImports[mk]);
+    const older = months.filter(mk => !isMonthLocked(mk) && exportDate && data.spImports?.[mk] && exportDate < data.spImports[mk]);
     const missing = [];   // IDs
-    for (const mk of months) for (const e of monthEmployees(mk)) {
+    for (const mk of months) if (!isMonthLocked(mk)) for (const e of monthEmployees(mk)) {
         if (e.percent > 0 && !matched.has(e.id) && !missing.includes(e.id)) missing.push(e.id);
     }
     const locked = months.filter(mk => isMonthLocked(mk));
@@ -295,7 +296,7 @@ function spRenderPreview() {
     if (p.older.length) {
         html += `<div class="info-box" style="color:var(--danger)">⚠️ Dieser Export ist <b>älter</b> als der zuletzt übernommene (${p.older.map(mk => `${spMonthName(mk)}: ${spFmtDate(data.spImports[mk])}`).join(', ')}). Normalerweise nicht übernehmen.</div>`;
     }
-    if (p.locked.length) html += `<div class="info-box" style="color:#92400e">🔒 ${p.locked.map(spMonthName).join(', ')} ist abgeschlossen – Wünsche werden gespeichert, der Plan bleibt unverändert.</div>`;
+    if (p.locked.length) html += `<div class="info-box" style="color:#92400e">🔒 ${p.locked.map(spMonthName).join(', ')} abgeschlossen – übersprungen, Wünsche und Plan bleiben unverändert.</div>`;
     if (p.changes.length) {
         const n = t => p.changes.filter(c => c.type === t).length;
         html += `<div class="info-box"><b>Änderungen:</b> ➕ ${n('neu')} neu · ✏️ ${n('geändert')} geändert · ➖ ${n('entfällt')} entfallen</div>`;
@@ -329,7 +330,7 @@ function spApplyImport() {
             (data.spWishes[dk] ||= {})[c.id] = c.to;
         }
     }
-    for (const mk of p.months) if (p.exportDate && (!data.spImports[mk] || p.exportDate >= data.spImports[mk] || p.older.includes(mk))) data.spImports[mk] = p.exportDate;
+    for (const mk of p.months) if (!isMonthLocked(mk) && p.exportDate && (!data.spImports[mk] || p.exportDate >= data.spImports[mk] || p.older.includes(mk))) data.spImports[mk] = p.exportDate;
     data.spLastReport = { exportDate: p.exportDate, at: new Date().toISOString(), months: p.months, changes: p.changes, conflicts: spPlanConflicts(p.changes) };
     spImportPreview = null;
     saveData();

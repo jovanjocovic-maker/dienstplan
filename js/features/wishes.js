@@ -5,6 +5,12 @@ function renderWishes() {
     const cv = sel.value;
     sel.innerHTML = monthEmployees().filter(e => e.percent > 0).map(e => `<option value="${e.id}">${esc(e.name)}</option>`).join('');
     if (cv && monthEmployees().some(e => e.id === cv)) sel.value = cv;
+    const locked = isMonthLocked();
+    document.getElementById('wishLockInfo').innerHTML = locked
+        ? `<div class="info-box" style="color:#92400e">🔒 ${MONTHS[data.currentMonth - 1]} ${data.currentYear} ist abgeschlossen – Wünsche können nicht geändert werden.</div>` : '';
+    const btn = document.getElementById('wishAddBtn');
+    btn.disabled = locked; btn.style.opacity = locked ? 0.4 : '';
+    if (locked) selectedWishDays.clear();
     renderWishCalendar();
     renderWishList();
     if (typeof spRenderPreview === 'function' && !spImportPreview) spRenderPreview();
@@ -40,11 +46,20 @@ function renderWishCalendar() {
     document.getElementById('wishCalendar').innerHTML = html;
 }
 
-function toggleWishDay(d) { selectedWishDays.has(d) ? selectedWishDays.delete(d) : selectedWishDays.add(d); renderWishCalendar(); }
+// Abgeschlossener Monat: Wünsche bleiben, wie sie sind
+function guardWishLocked(mk = monthKey()) {
+    if (!isMonthLocked(mk)) return false;
+    const [y, m] = mk.split('-').map(Number);
+    showToast(`🔒 ${MONTHS[m - 1]} ${y} ist abgeschlossen – Wünsche bleiben unverändert`, 'error');
+    return true;
+}
+
+function toggleWishDay(d) { if (guardWishLocked()) return; selectedWishDays.has(d) ? selectedWishDays.delete(d) : selectedWishDays.add(d); renderWishCalendar(); }
 
 function addWish() {
     const emp = document.getElementById('wishEmp').value;
     const type = document.getElementById('wishType').value;
+    if (guardWishLocked()) return;
     if (!emp || selectedWishDays.size === 0) { showToast('Tage wählen!', 'error'); return; }
     for (const d of selectedWishDays) { const dk = `${data.currentYear}-${data.currentMonth}-${d}`; if (!data.wishes[dk]) data.wishes[dk] = {}; data.wishes[dk][emp] = type; }
     selectedWishDays.clear(); saveData(); renderWishes(); showToast('Gespeichert!', 'success');
@@ -55,10 +70,10 @@ function renderWishList() {
     let wishes = [];
     for (let d = 1; d <= days; d++) { const dk = `${data.currentYear}-${data.currentMonth}-${d}`; for (const [emp, w] of Object.entries(data.wishes[dk] || {})) wishes.push({ d, emp, w, dk }); }
     document.getElementById('wishList').innerHTML = wishes.length === 0 ? '<div style="text-align:center;color:var(--text-muted)">Keine Wünsche</div>' :
-        wishes.map(x => `<div class="rule-item"><div><div class="rule-name">${esc(nameOf(x.emp))}</div><div class="rule-details">${x.d}. ${MONTHS[data.currentMonth-1]}: ${label(x.w)}</div></div><button class="btn-icon danger" onclick="deleteWish('${x.dk}','${x.emp}')">✕</button></div>`).join('');
+        wishes.map(x => `<div class="rule-item"><div><div class="rule-name">${esc(nameOf(x.emp))}</div><div class="rule-details">${x.d}. ${MONTHS[data.currentMonth-1]}: ${label(x.w)}</div></div><button class="btn-icon danger" onclick="deleteWish('${x.dk}','${x.emp}')" ${isMonthLocked() ? 'disabled style="opacity:0.3"' : ''}>✕</button></div>`).join('');
 }
 
-function deleteWish(dk, emp) { if (data.wishes[dk]) { delete data.wishes[dk][emp]; if (Object.keys(data.wishes[dk]).length === 0) delete data.wishes[dk]; } saveData(); renderWishes(); }
+function deleteWish(dk, emp) { const [wy, wm] = dk.split('-').map(Number); if (guardWishLocked(monthKey(wy, wm))) return; if (data.wishes[dk]) { delete data.wishes[dk][emp]; if (Object.keys(data.wishes[dk]).length === 0) delete data.wishes[dk]; } saveData(); renderWishes(); }
 
 // Wunsch für einen Zeitraum (z. B. Urlaub 28.12.–10.01.)
 function addWishRange() {
@@ -75,9 +90,10 @@ function addWishRange() {
     if (end < cur) { showToast('„bis“ liegt vor „von“!', 'error'); return; }
     if ((end - cur) / 86400000 > 366) { showToast('Höchstens 1 Jahr!', 'error'); return; }
     const skip = document.getElementById('wishSkipWE').checked;
-    let n = 0;
+    let n = 0, skippedLocked = 0;
     while (cur <= end) {
         const y = cur.getFullYear(), m = cur.getMonth() + 1, d = cur.getDate();
+        if (isMonthLocked(monthKey(y, m))) { skippedLocked++; cur.setDate(cur.getDate() + 1); continue; }
         const iso = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
         const we = cur.getDay() === 0 || cur.getDay() === 6 || getHolidays(y).has(iso);
         if (!(skip && we)) {
@@ -89,5 +105,5 @@ function addWishRange() {
         cur.setDate(cur.getDate() + 1);
     }
     saveData(); renderWishes();
-    showToast(`${n} Tage gespeichert (${label(type)})`, 'success');
+    showToast(`${n} Tage gespeichert (${label(type)})` + (skippedLocked ? ` · ${skippedLocked} Tage in abgeschlossenen Monaten übersprungen` : ''), n ? 'success' : 'error');
 }
