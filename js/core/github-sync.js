@@ -87,7 +87,7 @@ function ghFindPlainNames(p, idPattern = /^P\d+$/) {
     const known = new Set((p.employees || []).map(e => e.id));
     const ok = x => NOT_A_PERSON.has(x) || (idPattern.test(x) && (known.size === 0 || known.has(x)));
     const bad = [];
-    for (const e of p.employees || []) if ('name' in e || !idPattern.test(e.id) || !e.nameEnc) bad.push('employee');
+    for (const e of p.employees || []) if ('name' in e || 'spName' in e || !idPattern.test(e.id) || !e.nameEnc) bad.push('employee');
     for (const w of Object.values(p.wishes || {})) for (const n of Object.keys(w || {})) if (!ok(n)) bad.push('wish');
     for (const r of p.permanentRules || []) if (!ok(r.employee)) bad.push('rule');
     const checkPlan = plan => {
@@ -125,8 +125,10 @@ async function ghBuildFile() {
     } else {
         const employees = [];
         for (const e of data.employees) {
-            const { name, ...rest } = e;
-            employees.push({ ...rest, nameEnc: await encryptText(ghKey, name) });
+            const { name, spName, ...rest } = e;
+            const out = { ...rest, nameEnc: await encryptText(ghKey, name) };
+            if (spName) out.spNameEnc = await encryptText(ghKey, spName);
+            employees.push(out);
         }
         payload = { ...data, employees };
     }
@@ -148,8 +150,10 @@ async function ghReadFile(file) {
     const p = file.data || {};
     const employees = [];
     for (const e of p.employees || []) {
-        const { nameEnc, ...rest } = e;
-        employees.push({ ...rest, name: await decryptText(ghKey, nameEnc) });
+        const { nameEnc, spNameEnc, ...rest } = e;
+        const out = { ...rest, name: await decryptText(ghKey, nameEnc) };
+        if (spNameEnc) out.spName = await decryptText(ghKey, spNameEnc);
+        employees.push(out);
     }
     return { ...p, employees, savedAt: file.savedAt };
 }

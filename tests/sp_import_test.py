@@ -90,4 +90,42 @@ with sync_playwright() as p:
     pg.click("text=Abbrechen")
     check("Ohne Bestätigung keine Änderung", U("Muster, Anna") == sorted(["2027-2-8", "2027-2-9", "2027-2-22", "2027-3-1"]))
     check("Keine JS-Fehler", not errs, str(errs[:2]))
+
+    # ---- Flexible Namen + Zuordnung von Hand ----
+    V3 = [("Dames", "Karl Christian", {FEB: {3: 'U'}}),
+          ("Dames", "Lena", {FEB: {4: 'U'}}),
+          ("da Costa Oliveira Co", "Sara", {FEB: {5: 'U'}}),          # im PDF abgeschnitten
+          ("Geboren", "Zora", {FEB: {6: 'U'}}),                        # im Team anders geschrieben
+          ("Fremd", "Person", {FEB: {1: 'U'}})]
+    TEAM3 = [{"name": n, "percent": 100, "vacation": 30, "role": "FA"} for n in
+             ["Karl Dames", "Lena Dames", "Sara da Costa Oliveira Correia", "Neuname, Zora"]]
+    f3 = os.path.join(tmp, 'v3.pdf'); make_pdf(b, sp_html('20.01.2027', [FEB], V3), f3)
+    pg.evaluate("localStorage.clear()")
+    pg.evaluate(f"localStorage.setItem('dienstplaner_v15', JSON.stringify({json.dumps({'employees': TEAM3, 'wishes': {}, 'permanentRules': [], 'currentYear': 2027, 'currentMonth': 2})}))")
+    pg.reload(); pg.wait_for_timeout(300); pg.click("text=📝 Wünsche")
+    ids = pg.evaluate("Object.fromEntries(data.employees.map(e=>[e.name,e.id]))")
+    t = imp(f3)
+    check("Flexibel: 3 erkannt (Karl Dames, Lena Dames, Sara abgeschnitten)", "3 Mitarbeiter erkannt" in t, t.split("\n")[0][:120])
+    check("Nicht erkannt: Auswahl für Zora angeboten", "Neuname, Zora" in t and pg.locator("#spImportResult select").count() == 1)
+    first_opt = pg.evaluate("document.querySelector('#spImportResult select').options[1].value")
+    check("Wahrscheinlichster PDF-Name zuerst (gleicher Vorname)", first_opt == "Geboren, Zora", first_opt)
+    pg.select_option("#spImportResult select", "Geboren, Zora"); pg.wait_for_timeout(300)
+    t = pg.inner_text("#spImportResult")
+    check("Nach Zuordnung: 4 erkannt, keine Auswahl mehr", "4 Mitarbeiter erkannt" in t and pg.locator("#spImportResult select").count() == 0)
+    pg.click("text=✅ Übernehmen"); pg.wait_for_timeout(200)
+    U = lambda name: sorted(pg.evaluate(f"Object.entries(data.wishes).filter(([k,v])=>v['{ids[name]}']==='Urlaub').map(([k])=>k)"))
+    check("Karl Dames ≠ Lena Dames (Vorname entscheidet)", U("Karl Dames") == ["2027-2-3"] and U("Lena Dames") == ["2027-2-4"])
+    check("Sara (abgeschnitten) richtig", U("Sara da Costa Oliveira Correia") == ["2027-2-5"])
+    check("Zora (von Hand) richtig", U("Neuname, Zora") == ["2027-2-6"])
+    check("Namen im Team unverändert (volle Namen)", sorted(ids.keys()) == sorted(e["name"] for e in TEAM3))
+    pg.reload(); pg.wait_for_timeout(300); pg.click("text=📝 Wünsche")
+    t = imp(f3)
+    check("Zuordnung gemerkt: beim nächsten Import automatisch", "4 Mitarbeiter erkannt" in t)
+    pg.click("text=Abbrechen")
+    enc = pg.evaluate("""(async()=>{ ghSalt=newSalt(); ghKey=await deriveKey('geheim123!', ghSalt);
+        const f=await ghBuildFile(); const s=JSON.stringify(f);
+        const r=await ghReadFile(f); ghKey=null;
+        return [s.includes('Geboren'), r.employees.find(e=>e.spName)?.spName] })()""")
+    check("GitHub: PDF-Name verschlüsselt und wiederhergestellt", enc == [False, "Geboren, Zora"], str(enc))
+    check("Keine JS-Fehler (Namen)", not errs, str(errs[:2]))
 finish()

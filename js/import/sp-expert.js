@@ -4,9 +4,10 @@
 // links Nachname und darunter Vorname, rechts pro Tag ein Kürzel („/“ = nichts).
 // Die Kürzel werden über ihre Position dem richtigen Tag zugeordnet.
 //
-// Namen werden genau so verglichen wie in SP-Expert geschrieben
-// („Nachname, Vorname“ oder „Nachname Vorname“ – Komma, Leerzeichen und
-// Groß-/Kleinschreibung spielen keine Rolle).
+// Namen werden flexibel verglichen: Reihenfolge egal („Karl Dames“ = „Dames, Karl Christian“),
+// zweite Vornamen dürfen fehlen, Bindestrich = Leerzeichen, im PDF abgeschnittene Namen
+// werden über den Anfang erkannt – aber nur, wenn das Ergebnis eindeutig ist.
+// Was trotzdem nicht erkannt wird, kann von Hand zugeordnet werden (wird gemerkt: employee.spName).
 //
 // Das PDF wird nur im Browser gelesen und nirgendwohin geschickt.
 
@@ -20,20 +21,45 @@ const SP_MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli',
 // Titel werden beim Vergleich ignoriert (auf dem Bildschirm steht z. B. „…, Dr. med.“, im PDF nicht)
 const SP_TITLES = new Set(['dr', 'med', 'prof', 'pd', 'dipl', 'mult', 'rer', 'nat', 'phil', 'univ', 'habil']);
 function spNormName(s) {
-    return String(s || '').toLowerCase().replace(/[,.]/g, ' ').split(/\s+/)
+    return String(s || '').toLowerCase().replace(/[,.\-–]/g, ' ').replace(/…/g, '').split(/\s+/)
         .filter(w => w && !SP_TITLES.has(w)).join(' ');
 }
+function spTokens(s) { const n = spNormName(s); return n ? n.split(' ') : []; }
 
-// Mitarbeiter zu einer PDF-Zeile finden: genau, sonst bei abgeschnittenem Nachnamen
-// („da Costa Corre…“) über den Anfang – nur wenn eindeutig.
+// Namensteile, die allein nichts über die Person sagen
+const SP_PARTICLES = new Set(['da', 'de', 'do', 'dos', 'das', 'di', 'del', 'della', 'van', 'von', 'der', 'den', 'zu', 'la', 'le', 'el', 'al', 'y', 'e']);
+
+// Passen die PDF-Teile (Nachname bzw. Vorname) zu den Namensteilen aus dem Team?
+// Das letzte PDF-Wort darf abgeschnitten sein (dann reicht der Anfang, mind. 3 Buchstaben).
+function spPartMatches(pdfToks, appToks) {
+    let toks = pdfToks;
+    if (toks.length > 1 && toks[toks.length - 1].length < 3) toks = toks.slice(0, -1); // „…Oliveira Co“
+    const hit = (t, last) => appToks.some(a => a === t || (last && t.length >= 3 && a.startsWith(t)));
+    return toks.map((t, i) => hit(t, i === toks.length - 1));
+}
+
+function spFlexMatch(row, emp) {
+    const app = spTokens(emp.name);
+    const sur = spTokens(row.surname), first = spTokens(row.first);
+    if (!sur.length || !app.length) return false;
+    // Nachname: alle (sichtbaren) Teile müssen vorkommen, mind. ein „echter“ Teil (kein da/von …)
+    const s = spPartMatches(sur, app);
+    if (!s.every(Boolean)) return false;
+    if (!sur.some(t => t.length >= 3 && !SP_PARTICLES.has(t))) return false;
+    // Vorname: mindestens ein Vorname muss vorkommen (zweite Vornamen dürfen im Team fehlen)
+    if (first.length && !spPartMatches(first, app).some(Boolean)) return false;
+    return true;
+}
+
+// Mitarbeiter zu einer PDF-Zeile finden: gemerkte Zuordnung, dann genau, dann flexibel – nur wenn eindeutig.
 function spFindEmployee(row, emps) {
     const full = spNormName(row.name);
+    const assigned = emps.filter(e => { const b = findEmployee(e.id); return b && b.spName && spNormName(b.spName) === full; });
+    if (assigned.length === 1) return assigned[0];
     const exact = emps.filter(e => spNormName(e.name) === full);
     if (exact.length === 1) return exact[0];
-    const sur = spNormName(row.surname), first = spNormName(row.first);
-    if (sur.length < 4) return null;
-    const pre = emps.filter(e => { const n = spNormName(e.name); return n.startsWith(sur) && (!first || n.endsWith(' ' + first)); });
-    return pre.length === 1 ? pre[0] : null;
+    const flex = emps.filter(e => spFlexMatch(row, e));
+    return flex.length === 1 ? flex[0] : null;
 }
 
 // PDF lesen → { exportDate: '2026-12-09', rows: [{ name, surname, first, mk: '2027-02', codes: { 15: 'U', … } }] }
@@ -136,17 +162,18 @@ async function spImportFile(input) {
     }
 }
 
-function spBuildPreview({ exportDate, rows }) {
+function spBuildPreview(parsed) {
+    const { exportDate, rows } = parsed;
     const months = [...new Set(rows.map(r => r.mk))].sort();
     const changes = [];          // { id, mk, d, type: 'neu'|'geändert'|'entfällt', from, to }
     const unmapped = {};
     const matched = new Set();
-    const others = new Set();
+    const others = new Map();   // nicht erkannte PDF-Namen: normiert → wie im PDF
     const desiredByEmpMonth = new Map();   // `${id}|${mk}` → Map(d → wish)
 
     for (const r of rows) {
         const emp = spFindEmployee(r, monthEmployees(r.mk));
-        if (!emp) { others.add(spNormName(r.name)); continue; }
+        if (!emp) { others.set(spNormName(r.name), r.name); continue; }
         matched.add(emp.id);
         const key = `${emp.id}|${r.mk}`;
         if (!desiredByEmpMonth.has(key)) desiredByEmpMonth.set(key, new Map());
@@ -176,12 +203,42 @@ function spBuildPreview({ exportDate, rows }) {
 
     // Exportdatum gegenüber dem zuletzt übernommenen
     const older = months.filter(mk => exportDate && data.spImports?.[mk] && exportDate < data.spImports[mk]);
-    const missing = [];
+    const missing = [];   // IDs
     for (const mk of months) for (const e of monthEmployees(mk)) {
-        if (e.percent > 0 && !matched.has(e.id) && !missing.includes(e.name)) missing.push(e.name);
+        if (e.percent > 0 && !matched.has(e.id) && !missing.includes(e.id)) missing.push(e.id);
     }
     const locked = months.filter(mk => isMonthLocked(mk));
-    return { exportDate, months, changes, unmapped, matched: matched.size, others: others.size, missing, older, locked };
+    return { parsed, exportDate, months, changes, unmapped, matched: matched.size, others: others.size,
+             otherNames: [...others.values()].sort((a, b) => a.localeCompare(b)), missing, older, locked };
+}
+
+// Von Hand zuordnen: Teammitglied ↔ Name im PDF (wird beim Mitarbeiter gemerkt, verschlüsselt gespeichert)
+function spAssign(id, pdfName) {
+    const e = findEmployee(id);
+    if (!e || !spImportPreview) return;
+    if (pdfName) e.spName = pdfName; else delete e.spName;
+    saveData();
+    spImportPreview = spBuildPreview(spImportPreview.parsed);
+    spRenderPreview();
+    if (pdfName) showToast(`Zugeordnet – wird beim nächsten Import automatisch erkannt`, 'success');
+}
+
+// Wahrscheinlichste PDF-Namen zuerst (gemeinsame Namensteile)
+function spGuessOrder(id, names) {
+    const app = spTokens(nameOf(id)).filter(t => t.length >= 3 && !SP_PARTICLES.has(t));
+    const score = n => spTokens(n).filter(t => app.some(a => a === t || (t.length >= 3 && a.startsWith(t)))).length;
+    return [...names].sort((a, b) => score(b) - score(a) || a.localeCompare(b));
+}
+
+function spMissingHtml(p) {
+    const rows = p.missing.map(id => {
+        const opts = spGuessOrder(id, p.otherNames).map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
+        return `<div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap">
+            <b style="flex:1;min-width:140px">${esc(nameOf(id))}</b>
+            <select class="form-input" style="flex:1;min-width:160px" onchange="spAssign('${esc(id)}', this.value)">
+                <option value="">— im PDF auswählen —</option>${opts}</select></div>`;
+    }).join('');
+    return `<div class="info-box" style="color:#92400e">⚠️ Nicht im PDF erkannt – bitte den passenden Namen aus dem PDF auswählen (wird gemerkt):${rows}</div>`;
 }
 
 // Tage zusammenfassen: 15,16,17,19 → „15.–17., 19.“
@@ -248,7 +305,7 @@ function spRenderPreview() {
     } else {
         html += `<div class="info-box">✅ Keine Änderungen – alles ist schon auf dem Stand dieses Exports.</div>`;
     }
-    if (p.missing.length) html += `<div class="info-box" style="color:#92400e">⚠️ Nicht im PDF gefunden: ${p.missing.map(esc).join('; ')} – Name genau wie in SP-Expert schreiben (z. B. „Nachname, Vorname“).</div>`;
+    if (p.missing.length) html += spMissingHtml(p);
     const um = Object.entries(p.unmapped);
     if (um.length) html += `<div class="info-box">Noch nicht zugeordnete Kürzel (werden nicht übernommen): ${um.map(([c, n]) => `${esc(c)} (${n})`).join(', ')}</div>`;
     const btn = p.older.length ? '⚠️ Trotzdem übernehmen' : '✅ Übernehmen';
