@@ -90,4 +90,16 @@ function exportExcel() {
     XLSX.writeFile(wb, `Dienstplan_${MONTHS[data.currentMonth-1]}_${data.currentYear}.xlsx`);
     
     showToast('Excel-Datei erstellt!', 'success');
+    offerLockAfterExport();
+}
+
+// Nach dem Export: Monat gleich abschließen?
+function offerLockAfterExport() {
+    if (isMonthLocked() || !data.currentPlan) return;
+    const name = `${MONTHS[data.currentMonth - 1]} ${data.currentYear}`;
+    askConfirm('Monat jetzt abschließen?', `${name} ist exportiert. Jetzt abschließen 🔒? Danach können Plan und Wünsche nicht mehr geändert werden (Freigeben ist jederzeit möglich).`, 'Abschließen', () => {
+        if (!data.lockedMonths) data.lockedMonths = {};
+        data.lockedMonths[monthKey()] = true;
+        saveData(); renderPlan(); showToast('Monat abgeschlossen 🔒', 'success');
+    });
 }

@@ -88,13 +88,39 @@ function toggleMonthLock() {
     const mk = monthKey();
     if (!data.lockedMonths) data.lockedMonths = {};
     if (isMonthLocked(mk)) {
-        askConfirm('Monat wieder öffnen?', `${MONTHS[data.currentMonth - 1]} ${data.currentYear} wieder zum Bearbeiten freigeben?`, 'Freigeben', () => {
+        askConfirm('Monat wieder öffnen?', `${MONTHS[data.currentMonth - 1]} ${data.currentYear} wieder zum Bearbeiten freigeben? Achtung: Wird der Plan danach neu generiert, gehen die manuellen Änderungen verloren.`, 'Freigeben', () => {
             delete data.lockedMonths[mk]; saveData(); renderPlan(); showToast('Monat freigegeben', 'success');
         });
     } else {
         if (!data.currentPlan) { showToast('Kein Plan zum Abschließen', 'error'); return; }
         data.lockedMonths[mk] = true; saveData(); renderPlan(); showToast('Monat abgeschlossen 🔒', 'success');
     }
+}
+
+// ---------- Monat für Monat ----------
+// Ein Plan darf nur für den nächsten Monat erstellt werden:
+// - alle früheren Monate mit Plan müssen abgeschlossen sein
+// - höchstens einen Monat nach dem letzten abgeschlossenen Monat
+// Liefert null (ok) oder den Monat, der zuerst erledigt werden muss.
+function monthOrderBlocker(mk = monthKey()) {
+    const planned = Object.keys(data.plans || {}).filter(k => data.plans[k] && data.plans[k].plan).sort();
+    const openBefore = planned.find(k => k < mk && !isMonthLocked(k));
+    if (openBefore) return { mk: openBefore, reason: 'open' };
+    const locked = Object.keys(data.lockedMonths || {}).filter(k => data.lockedMonths[k]).sort();
+    if (locked.length) {
+        const next = addMonths(locked[locked.length - 1], 1);
+        if (mk > next) return { mk: next, reason: 'missing' };
+    }
+    return null;
+}
+
+function guardMonthOrder() {
+    const b = monthOrderBlocker();
+    if (!b) return false;
+    const [y, m] = b.mk.split('-').map(Number);
+    const name = `${MONTHS[m - 1]} ${y}`;
+    showToast(b.reason === 'open' ? `Zuerst ${name} abschließen 🔒 – Pläne nur Monat für Monat` : `Zuerst den Plan für ${name} erstellen und abschließen`, 'error');
+    return true;
 }
 
 function guardLocked() {

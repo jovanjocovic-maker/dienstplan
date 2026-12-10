@@ -10,6 +10,7 @@ let generatingMonth = null;
 function generatePlan() {
     if (generatingMonth) return;
     if (guardLocked()) return;
+    if (guardMonthOrder()) return;
     const target = { y: data.currentYear, m: data.currentMonth };
     if (data.currentPlan) {
         askConfirm('Plan neu erstellen?', `Für ${MONTHS[target.m - 1]} ${target.y} gibt es schon einen Plan. Neu generieren? Manuelle Änderungen gehen verloren.`, 'Neu generieren', () => runGeneratePlan(target));
