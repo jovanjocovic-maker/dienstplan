@@ -32,6 +32,7 @@ with sync_playwright() as p:
     pg.evaluate(f"resetRthHours('{K}',8)"); pg.evaluate("closeModal('editModal')")
     check("Vraćanje na izračunato", abs(pg.evaluate(f"data.currentStats['{K}'].actual")-act0)<0.01)
     with pg.expect_download() as dl: pg.click("text=📊 Excel")
+    pg.wait_for_timeout(100); check("Posle exporta: pitanje za zaključavanje", pg.is_visible("#deleteModal")); pg.evaluate("closeModal('deleteModal')")
     import openpyxl
     try:
         import shutil; shutil.copy(dl.value.path(), str(Path('/tmp') / 'dienstplaner_rth_test.xlsx')); wb=openpyxl.load_workbook(str(Path('/tmp') / 'dienstplaner_rth_test.xlsx')); ws=wb.active

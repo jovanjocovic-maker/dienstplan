@@ -20,7 +20,7 @@ with sync_playwright() as p:
     pg.evaluate(f"openProfile('{ev}')"); pg.wait_for_timeout(100); pg.evaluate("closeModal('profileModal')")
     pg.evaluate(f"openEditByEmp('{ev}',5)"); pg.evaluate("closeModal('editModal')")
     pg.evaluate("(()=>{const o=XLSX.utils.book_append_sheet; XLSX.utils.book_append_sheet=(wb,ws,n)=>{window.__xlsx=XLSX.utils.sheet_to_json(ws,{header:1}); return o(wb,ws,n)}; XLSX.writeFile=()=>{};})()")
-    pg.evaluate("exportExcel()")
+    pg.evaluate("exportExcel(); closeModal('deleteModal')")
     check("Posebna imena: nijedan HTML/skript se ne izvršava", not pg.evaluate("window.__xss===1"))
     check("Posebna imena: prikazana kao tekst u planu", "<img" in pg.inner_text("#planGrid") and "Šćepanović 🚑" in pg.inner_text("#planGrid"))
     check("Posebna imena: Excel ima imena", any("O'Neil" in str(r[0]) for r in pg.evaluate("window.__xlsx")))
