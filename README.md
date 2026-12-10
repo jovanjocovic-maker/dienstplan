@@ -22,7 +22,7 @@ python3 tools/build.py
 ```
 index.html                 HTML struktura (kartice, forme, prozori)
 css/style.css              Izgled (boje, raspored, štampa)
-vendor/xlsx.full.min.js    Excel biblioteka (SheetJS 0.18.5, Apache-2.0)
+vendor/xlsx-js-style.min.js Excel biblioteka sa bojama (xlsx-js-style 1.2.0 = SheetJS 0.18.5, Apache-2.0)
 vendor/pdf*.min.js         Čitanje PDF-a (PDF.js 2.16.105, Apache-2.0)
 
 js/core/                   Osnova – koriste je svi ostali delovi
@@ -43,7 +43,7 @@ js/features/               Kartice
   employees.js             Team: dodavanje / izmena / uklanjanje od meseca
   profile.js               Profil: prekovremeni (prenos), prosek 6 meseci, godišnji, želje
   wishes.js                Wünsche: dani ili period (od–do)
-  rules.js                 Regeln: trajna pravila
+  rules.js                 Regeln: trajna pravila (nur/nicht erlaubt, važenje ab/bis, AZV)
 
 js/algorithm/              Algoritam
   generate.js              150 simulacija, najbolja pobeđuje; mesec se pamti pri kliku
@@ -52,7 +52,7 @@ js/algorithm/              Algoritam
   constraints.js           Ko sme da radi kada: odmor, prelaz meseca, max. dana/noćnih
 
 js/plan/                   Prikaz plana, ručna izmena (bez ograničenja), statistika
-js/export/excel.js         Excel export
+js/export/excel.js         Excel export (boje, fiksirani redovi, list Statistik)
 js/import/sp-expert.js     Import iz SP-Expert PDF-a: noviji izvoz zamenjuje stari, izveštaj promena (za sada U → Urlaub)
 js/main.js                 Start
 
@@ -109,3 +109,8 @@ GitHub se u testovima simulira – ništa se ne šalje na internet.
 - **v16.15** – testovi u repou (`tests/`), čišćenje koda, README.
 - **v16.16** – import iz SP-Expert PDF-a (Wünsche → „Import aus SP-Expert“): imena kao u SP-Expertu, pregled pre preuzimanja, za sada samo U → Urlaub. PDF se čita samo u browseru.
 - **v16.17** – SP-import: datum izvoza iz PDF-a; noviji izvoz je aktuelan (dodaje, menja i uklanja godišnje koji su nestali), stariji izvoz samo uz upozorenje; izveštaj „neu / geändert / entfällt“ ostaje vidljiv; titule (Dr. med.) se ignorišu; odsečena imena se prepoznaju po početku; upozorenje za zaključan mesec i za godišnji na dan sa smenom u planu. Test sa izmišljenim imenima (`tests/sp_import_test.py`).
+- **v16.20** – želja „Frei (AZV)“ = minus sati (dan ostaje u cilju sati). Važi od prvog otključanog meseca (`data.freiMinusFrom`), zaključani meseci i prenos sati se ne menjaju. Rezervna grana pre ove nadogradnje: `backup-v16.19-pre-upgrade`.
+- **v16.21** – zaključan mesec štiti i želje: unos/brisanje isključeni, period preskače zaključane mesece, uklanjanje radnika ne briše želje u zaključanim mesecima, SP-import preskače zaključane mesece.
+- **v16.22** – trajna pravila: „Frei“ → „AZV“; vrsta „nur erlaubt“ / „nicht erlaubt“; važenje „gilt ab / bis“ (mesec); ✏️ izmena pravila; više pravila za isti dan moraju sva da dozvole smenu. Kad radnik ode iz tima, pravila važe do meseca pre odlaska (ne brišu se).
+- **v16.23** – plan samo mesec po mesec: „Generieren“ radi samo ako su svi raniji meseci sa planom zaključani i najviše jedan mesec posle poslednjeg zaključanog. Posle Excel-exporta pitanje „Monat jetzt abschließen?“. Upozorenje pri „Freigeben“.
+- **v16.24** – Excel sa bojama (xlsx-js-style): vikend/praznik sivo, Urlaub zeleno, noć plavo, AZV žuto, RTH narandžasto; ime i procenat u posebnim kolonama; fiksirano ime + zaglavlje; legenda; drugi list „Statistik“ (Soll, Ist, razlika, prenos, saldo, smene). Test: `tests/upgrade_test.py`.

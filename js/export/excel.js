@@ -1,94 +1,180 @@
-// Excel-Export (SheetJS)
-// ========== EXCEL-EXPORT ==========
-function exportExcel() {
-    if (!data.currentPlan) { showToast('Kein Plan!', 'error'); return; }
-    
+// Excel-Export (xlsx-js-style = SheetJS 0.18.5 mit Formatierung)
+//
+// Blatt „Dienstplan“: eine Zeile pro Mitarbeiter, eine Spalte pro Tag, farbig:
+//   Wochenende/Feiertag grau · Urlaub grün · Nacht blau · AZV gelb · RTH orange
+//   Namen- und Kopfzeilen bleiben beim Scrollen stehen.
+// Blatt „Statistik“: Soll, Ist, Differenz, Übertrag, Saldo, Dienste pro Mitarbeiter.
+
+const XL_COLORS = {
+    weekend: 'D9D9D9', U: 'C6EFCE', N: 'BDD7EE', AZV: 'FFEB9C', RTH: 'F8CBAD', head: '1E3A5F'
+};
+const XL_BORDER = { style: 'thin', color: { rgb: 'A6A6A6' } };
+const XL_BORDERS = { top: XL_BORDER, bottom: XL_BORDER, left: XL_BORDER, right: XL_BORDER };
+
+function xlCell(v, opt = {}) {
+    const s = { border: XL_BORDERS, alignment: { horizontal: opt.align || 'center', vertical: 'center' }, font: { sz: 10, bold: !!opt.bold } };
+    if (opt.fill) s.fill = { patternType: 'solid', fgColor: { rgb: opt.fill } };
+    if (opt.color) s.font.color = { rgb: opt.color };
+    const c = { v: v === null || v === undefined ? '' : v, t: typeof v === 'number' ? 'n' : 's', s };
+    if (opt.fmt) { c.z = opt.fmt; s.numFmt = opt.fmt; }
+    return c;
+}
+
+// Code eines Mitarbeiters an einem Tag (wie bisher)
+function xlCode(empId, d, isWE) {
+    const P = data.currentPlan;
+    const wish = data.wishes[`${data.currentYear}-${data.currentMonth}-${d}`]?.[empId];
+    if (wish === 'Urlaub') return 'U';
+    if (P[`${d}_AZV_${empId}`]) return 'AZV';
+    if (P[`${d}_RTH_${empId}`]) return 'RTH';
+    if (isWE) {
+        if (P[`${d}_WE_Tag`] === empId) return 'F';
+        if (P[`${d}_WE_Nacht`] === empId) return 'N';
+    } else {
+        if (P[`${d}_Frueh`] === empId || P[`${d}_Frueh2`] === empId) return 'F';
+        if (P[`${d}_Spaet`] === empId) return 'S';
+        if (P[`${d}_Nacht`] === empId) return 'N';
+    }
+    return '';
+}
+
+function xlFill(code, isWE) {
+    if (code === 'U' || code === 'N' || code === 'AZV' || code === 'RTH') return XL_COLORS[code];
+    return isWE ? XL_COLORS.weekend : null;
+}
+
+function buildPlanSheet() {
     const days = getDaysInMonth(data.currentYear, data.currentMonth);
     const holidays = getHolidays(data.currentYear);
     const active = monthEmployees().filter(e => e.percent > 0);
-    const stats = data.currentStats || {};
-    
-    const wsData = [];
-    
-    // Zeile 1: Tage des Monats
-    const headerRow = ['Mitarbeiter / Tag'];
-    for (let d = 1; d <= days; d++) headerRow.push(d);
-    wsData.push(headerRow);
-    
-    // Zeile 2: Wochentage
-    const weekdayRow = [''];
+    const weDays = []; for (let d = 1; d <= days; d++) weDays[d] = isWEorHoliday(d, holidays);
+    const head = { bold: true, fill: XL_COLORS.head, color: 'FFFFFF' };
+    const rows = [];
+
+    // Zeile 1: Titel
+    rows.push([xlCell(`Dienstplan ${MONTHS[data.currentMonth - 1]} ${data.currentYear}`, { bold: true, align: 'left' })]);
+    // Zeile 2: Tage, Zeile 3: Wochentage
+    const r2 = [xlCell('Mitarbeiter', { ...head, align: 'left' }), xlCell('%', head)];
+    const r3 = [xlCell('', head), xlCell('', head)];
     for (let d = 1; d <= days; d++) {
         const dt = new Date(data.currentYear, data.currentMonth - 1, d);
-        weekdayRow.push(DAYS[dt.getDay() === 0 ? 6 : dt.getDay() - 1]);
+        const opt = weDays[d] ? { bold: true, fill: '7F7F7F', color: 'FFFFFF' } : head;
+        r2.push(xlCell(d, opt));
+        r3.push(xlCell(DAYS[dt.getDay() === 0 ? 6 : dt.getDay() - 1], opt));
     }
-    wsData.push(weekdayRow);
-    
-    // Zeilen pro Mitarbeiter
+    rows.push(r2, r3);
+
+    // Mitarbeiter
     for (const emp of active) {
-        const row = [`${emp.name} (${emp.percent}%)`];
+        const row = [xlCell(emp.name, { align: 'left', bold: true }), xlCell(emp.percent)];
         for (let d = 1; d <= days; d++) {
-            const dk = `${data.currentYear}-${data.currentMonth}-${d}`;
-            const wish = data.wishes[dk]?.[emp.id];
-            const isWE = isWEorHoliday(d, holidays);
-            let code = '';
-            
-            if (wish === 'Urlaub') code = 'U';
-            else if (data.currentPlan[`${d}_AZV_${emp.id}`]) code = 'AZV';
-            else if (data.currentPlan[`${d}_RTH_${emp.id}`]) code = 'RTH';
-            else if (isWE) {
-                if (data.currentPlan[`${d}_WE_Tag`] === emp.id) code = 'F';
-                else if (data.currentPlan[`${d}_WE_Nacht`] === emp.id) code = 'N';
-            } else {
-                if (data.currentPlan[`${d}_Frueh`] === emp.id || data.currentPlan[`${d}_Frueh2`] === emp.id) code = 'F';
-                else if (data.currentPlan[`${d}_Spaet`] === emp.id) code = 'S';
-                else if (data.currentPlan[`${d}_Nacht`] === emp.id) code = 'N';
-            }
-            row.push(code);
+            const code = xlCode(emp.id, d, weDays[d]);
+            row.push(xlCell(code, { fill: xlFill(code, weDays[d]), bold: code === 'N' }));
         }
-        wsData.push(row);
+        rows.push(row);
     }
-    
-    wsData.push(['']);
-    
+    rows.push([]);
+
     // Zähler pro Tag
-    const counters = [{ code: 'F', label: 'FD' }, { code: 'S', label: 'SD' }, { code: 'N', label: 'ND' }];
-    for (const counter of counters) {
-        const row = [counter.label];
+    const P = data.currentPlan;
+    const counters = [{ label: 'FD', slots: ['Frueh', 'Frueh2', 'WE_Tag'] }, { label: 'SD', slots: ['Spaet'] }, { label: 'ND', slots: ['Nacht', 'WE_Nacht'] }];
+    for (const c of counters) {
+        const row = [xlCell(c.label, { bold: true, align: 'left' }), xlCell('')];
         for (let d = 1; d <= days; d++) {
-            let count = 0;
-            const isWE = isWEorHoliday(d, holidays);
-            for (const emp of active) {
-                if (isWE) {
-                    if (counter.code === 'F' && data.currentPlan[`${d}_WE_Tag`] === emp.id) count++;
-                    if (counter.code === 'N' && data.currentPlan[`${d}_WE_Nacht`] === emp.id) count++;
-                } else {
-                    if (counter.code === 'F' && data.currentPlan[`${d}_Frueh`] === emp.id) count++;
-                    if (counter.code === 'F' && data.currentPlan[`${d}_Frueh2`] === emp.id) count++;
-                    if (counter.code === 'S' && data.currentPlan[`${d}_Spaet`] === emp.id) count++;
-                    if (counter.code === 'N' && data.currentPlan[`${d}_Nacht`] === emp.id) count++;
-                }
-            }
-            row.push(count || '');
+            const n = c.slots.filter(s => P[`${d}_${s}`] && active.some(e => e.id === P[`${d}_${s}`])).length;
+            row.push(xlCell(n || '', { fill: weDays[d] ? XL_COLORS.weekend : null }));
         }
-        wsData.push(row);
+        rows.push(row);
     }
-    
     // Feiertage
-    const ferienRow = ['Feiertage'];
+    const hol = [xlCell('Feiertage', { bold: true, align: 'left' }), xlCell('')];
     for (let d = 1; d <= days; d++) {
-        const iso = `${data.currentYear}-${String(data.currentMonth).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
-        ferienRow.push(holidays.get(iso) || '');
+        const iso = `${data.currentYear}-${String(data.currentMonth).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        hol.push(xlCell(holidays.get(iso) || '', { fill: weDays[d] ? XL_COLORS.weekend : null }));
     }
-    wsData.push(ferienRow);
-    
-    // Arbeitsmappe erstellen
+    rows.push(hol);
+    rows.push([]);
+    // Legende
+    rows.push([xlCell('Legende', { bold: true, align: 'left' }), xlCell(''),
+        xlCell('F', {}), xlCell('Früh/Tag', { align: 'left' }), xlCell(''), xlCell('S', {}), xlCell('Spät', { align: 'left' }), xlCell(''),
+        xlCell('N', { fill: XL_COLORS.N, bold: true }), xlCell('Nacht', { align: 'left' }), xlCell(''),
+        xlCell('U', { fill: XL_COLORS.U }), xlCell('Urlaub', { align: 'left' }), xlCell(''),
+        xlCell('AZV', { fill: XL_COLORS.AZV }), xlCell('AZV', { align: 'left' }), xlCell(''),
+        xlCell('RTH', { fill: XL_COLORS.RTH }), xlCell('RTH', { align: 'left' }), xlCell(''),
+        xlCell('', { fill: XL_COLORS.weekend }), xlCell('WE/Feiertag', { align: 'left' })]);
+
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    const nameWidth = Math.max(14, ...active.map(e => String(e.name).length + 2));
+    ws['!cols'] = [{ wch: nameWidth }, { wch: 5 }, ...Array.from({ length: days }, () => ({ wch: 4.5 }))];
+    ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: Math.min(days + 1, 12) } }];
+    return ws;
+}
+
+function buildStatsSheet() {
+    const mk = monthKey();
+    const active = monthEmployees().filter(e => e.percent > 0);
+    const head = { bold: true, fill: XL_COLORS.head, color: 'FFFFFF' };
+    const cols = ['Mitarbeiter', '%', 'Rolle', 'Soll (h)', 'Ist (h)', 'Differenz (h)', 'Übertrag Vormonat (h)', 'Saldo Monatsende (h)',
+        'Früh', 'Spät', 'Nacht', 'Wochenende', 'AZV', 'Urlaub', 'RTH'];
+    const rows = [[xlCell(`Statistik ${MONTHS[data.currentMonth - 1]} ${data.currentYear}`, { bold: true, align: 'left' })],
+        cols.map((c, i) => xlCell(c, { ...head, align: i === 0 ? 'left' : 'center' }))];
+    const r1 = v => Math.round(v * 10) / 10;
+    const num = (v, signed) => xlCell(r1(v), { fmt: signed ? '+0.0;-0.0;0' : '0.0', color: signed && v < 0 ? 'C00000' : undefined });
+    for (const emp of active) {
+        const s = computeMonthStats(emp.id, mk) || {};
+        const full = findEmployee(emp.id);
+        let carry = 0;
+        try { carry = full ? overtimeCarry(full, mk).value || 0 : 0; } catch (e) { carry = 0; }
+        const diff = (s.actual || 0) - (s.target || 0);
+        rows.push([xlCell(emp.name, { align: 'left', bold: true }), xlCell(emp.percent), xlCell(emp.role || ''),
+            num(s.target || 0), num(s.actual || 0), num(diff, true), num(carry, true), num(carry + diff, true),
+            xlCell(s.early || 0), xlCell(s.late || 0), xlCell(s.night || 0), xlCell(s.weekend || 0),
+            xlCell(s.azv || 0), xlCell(s.vacation || 0), xlCell(s.rth || 0)]);
+    }
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    const nameWidth = Math.max(14, ...active.map(e => String(e.name).length + 2));
+    ws['!cols'] = cols.map((c, i) => ({ wch: i === 0 ? nameWidth : Math.max(7, c.length + 2) }));
+    return ws;
+}
+
+// SheetJS kann keine fixierten Zeilen/Spalten schreiben → in der fertigen Datei nachtragen
+function xlFreeze(bytes, sheetNo, xSplit, ySplit, topLeft) {
+    try {
+        const cfb = XLSX.CFB.read(new Uint8Array(bytes), { type: 'array' });
+        const idx = cfb.FullPaths.findIndex(p => p.endsWith(`xl/worksheets/sheet${sheetNo}.xml`));
+        const f = idx >= 0 ? cfb.FileIndex[idx] : null;
+        if (!f || !f.content) return bytes;
+        let xml = new TextDecoder().decode(new Uint8Array(f.content));
+        const pane = `<sheetView workbookViewId="0"><pane xSplit="${xSplit}" ySplit="${ySplit}" topLeftCell="${topLeft}" activePane="bottomRight" state="frozen"/></sheetView>`;
+        xml = xml.replace(/<sheetView workbookViewId="0"\s*\/>/, pane);
+        f.content = new TextEncoder().encode(xml);
+        f.size = f.content.length;
+        return XLSX.CFB.write(cfb, { fileType: 'zip', type: 'array' });
+    } catch (e) {
+        console.warn('Fixieren nicht möglich', e);
+        return bytes;
+    }
+}
+
+function buildWorkbookBytes() {
     const wb = XLSX.utils.book_new();
-    const ws = XLSX.utils.aoa_to_sheet(wsData);
-    
-    // Blatt hinzufügen und speichern
-    XLSX.utils.book_append_sheet(wb, ws, "Dienstplan");
-    XLSX.writeFile(wb, `Dienstplan_${MONTHS[data.currentMonth-1]}_${data.currentYear}.xlsx`);
-    
+    XLSX.utils.book_append_sheet(wb, buildPlanSheet(), 'Dienstplan');
+    XLSX.utils.book_append_sheet(wb, buildStatsSheet(), 'Statistik');
+    let bytes = XLSX.write(wb, { bookType: 'xlsx', type: 'array', cellStyles: true });
+    bytes = xlFreeze(bytes, 1, 2, 3, 'C4');
+    bytes = xlFreeze(bytes, 2, 1, 2, 'B3');
+    return bytes;
+}
+
+function exportExcel() {
+    if (!data.currentPlan) { showToast('Kein Plan!', 'error'); return; }
+    const bytes = buildWorkbookBytes();
+    const blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `Dienstplan_${MONTHS[data.currentMonth - 1]}_${data.currentYear}.xlsx`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
     showToast('Excel-Datei erstellt!', 'success');
     offerLockAfterExport();
 }
