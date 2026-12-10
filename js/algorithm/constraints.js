@@ -92,11 +92,12 @@ function canWork(emp, d, shift, plan, mustAZV, canSpaetOrAZV, holidays) {
     if (wish.includes('KEIN_WE') && (shift === 'WE_Tag' || shift === 'WE_Nacht')) return false;
     
     const wd = getWeekday(d);
-    const rules = data.permanentRules.filter(r => r.employee === emp && r.weekdays.includes(wd));
+    const rules = rulesFor(emp, wd);
     if (rules.length > 0) {
         const typeMap = { 'F': 'Frueh', 'S': 'Spaet', 'N': 'Nacht' };
         const shiftType = typeMap[SHIFT_TYPES[shift].type] || '';
-        if (!rules.some(r => r.allowedShifts.includes(shiftType))) return false;
+        // Mehrere Regeln für denselben Tag: jede muss die Schicht erlauben
+        if (!rules.every(r => ruleAllowed(r).includes(shiftType))) return false;
     }
     
     if (mustAZV[emp]?.has(d) && shift !== 'Nacht' && shift !== 'WE_Nacht') return false;

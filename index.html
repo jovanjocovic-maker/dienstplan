@@ -149,14 +149,22 @@
         <div id="page-rules" class="page">
             <div class="card">
                 <div class="card-title">⚙️ Neue Dauerregel</div>
-                <div class="info-box">Dauerregeln gelten jeden Monat automatisch. Z. B. „Montags nur Früh oder Frei“</div>
+                <div class="info-box">Dauerregeln gelten jeden Monat automatisch (im gewählten Zeitraum). Z. B. „Mo: nur AZV“ oder „Di: nicht Spät“. AZV = freier Tag mit Minusstunden.</div>
                 <div class="form-group"><label class="form-label">Mitarbeiter</label><select class="form-select" id="ruleEmp"></select></div>
                 <div class="form-group"><label class="form-label">Wochentage</label><div id="ruleWeekdays" class="btn-grid"></div></div>
-                <div class="form-group"><label class="form-label">Erlaubte Schichten</label><div id="ruleShifts" class="btn-grid"></div></div>
-                <button class="btn btn-primary" onclick="addRule()">+ Regel hinzufügen</button>
+                <div class="form-group"><label class="form-label">Art</label><div id="ruleMode" class="btn-grid"></div></div>
+                <div class="form-group"><label class="form-label" id="ruleShiftsLabel">Erlaubte Schichten</label><div id="ruleShifts" class="btn-grid"></div></div>
+                <div class="form-row">
+                    <div class="form-group"><label class="form-label">gilt ab</label><input type="month" class="form-input" id="ruleFrom"></div>
+                    <div class="form-group"><label class="form-label">bis (leer = unbegrenzt)</label><input type="month" class="form-input" id="ruleTo"></div>
+                </div>
+                <div style="display:flex;gap:10px">
+                    <button class="btn btn-primary" style="flex:1" id="ruleSaveBtn" onclick="addRule()">+ Regel hinzufügen</button>
+                    <button class="btn btn-secondary" style="flex:1;display:none" id="ruleCancelBtn" onclick="cancelRuleEdit()">Abbrechen</button>
+                </div>
             </div>
             <div class="card">
-                <div class="card-title">📜 Aktive Dauerregeln</div>
+                <div class="card-title">📜 Dauerregeln</div>
                 <div id="ruleList"></div>
             </div>
         </div>

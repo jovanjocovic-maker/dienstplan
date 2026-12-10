@@ -74,9 +74,9 @@ function simulate() {
             if (wish === 'Urlaub' || wish === 'FREI') continue;
             if (plan[`${d}_AZV_${e.id}`]) continue;
             
-            const rules = data.permanentRules.filter(r => r.employee === e.id && r.weekdays.includes(wd));
+            const rules = rulesFor(e.id, wd);
             if (rules.length > 0) {
-                const onlyFrei = rules.every(r => r.allowedShifts.length === 1 && r.allowedShifts[0] === 'FREI');
+                const onlyFrei = rules.some(r => { const a = ruleAllowed(r); return a.length === 1 && a[0] === 'FREI'; });
                 if (onlyFrei) {
                     plan[`${d}_AZV_${e.id}`] = true;
                     stats[e.id].azv++;

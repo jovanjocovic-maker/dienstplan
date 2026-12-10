@@ -121,8 +121,8 @@ function removeEmployeeFrom(e, mk) {
             if (Object.keys(data.wishes[dk]).length === 0) delete data.wishes[dk];
         }
     }
-    // Dauerregeln gelten nur für aktive Mitarbeiter
-    data.permanentRules = data.permanentRules.filter(r => r.employee !== id);
+    // Dauerregeln enden im Vormonat (frühere Monate behalten ihre Regeln)
+    endRulesFor(id, mk, e.startMonth);
     // Erst in diesem Monat angelegt und nirgends verwendet → komplett löschen
     if (e.startMonth >= mk && !collectPersonKeys().has(id)) {
         data.employees = data.employees.filter(x => x.id !== id);

@@ -370,6 +370,7 @@ body.app-locked header, body.app-locked main, body.app-locked nav, body.app-lock
 
             <div class="card">
                 <div class="card-title">📝 Wunsch eintragen</div>
+                <div id="wishLockInfo"></div>
                 <div class="form-row">
                     <div class="form-group"><label class="form-label">Mitarbeiter</label><select class="form-select" id="wishEmp"></select></div>
                     <div class="form-group"><label class="form-label">Wunschtyp</label><select class="form-select" id="wishType">
@@ -397,7 +398,7 @@ body.app-locked header, body.app-locked main, body.app-locked nav, body.app-lock
                     <label class="form-label">Tage auswählen</label>
                     <div id="wishCalendar" class="calendar-grid"></div>
                 </div>
-                <button class="btn btn-primary" onclick="addWish()">+ Wunsch speichern</button>
+                <button class="btn btn-primary" id="wishAddBtn" onclick="addWish()">+ Wunsch speichern</button>
                 <div class="form-group" style="margin-top:16px">
                     <label class="form-label">… oder Zeitraum (auch über Monatsgrenzen)</label>
                     <div class="form-row">
@@ -418,14 +419,22 @@ body.app-locked header, body.app-locked main, body.app-locked nav, body.app-lock
         <div id="page-rules" class="page">
             <div class="card">
                 <div class="card-title">⚙️ Neue Dauerregel</div>
-                <div class="info-box">Dauerregeln gelten jeden Monat automatisch. Z. B. „Montags nur Früh oder Frei“</div>
+                <div class="info-box">Dauerregeln gelten jeden Monat automatisch (im gewählten Zeitraum). Z. B. „Mo: nur AZV“ oder „Di: nicht Spät“. AZV = freier Tag mit Minusstunden.</div>
                 <div class="form-group"><label class="form-label">Mitarbeiter</label><select class="form-select" id="ruleEmp"></select></div>
                 <div class="form-group"><label class="form-label">Wochentage</label><div id="ruleWeekdays" class="btn-grid"></div></div>
-                <div class="form-group"><label class="form-label">Erlaubte Schichten</label><div id="ruleShifts" class="btn-grid"></div></div>
-                <button class="btn btn-primary" onclick="addRule()">+ Regel hinzufügen</button>
+                <div class="form-group"><label class="form-label">Art</label><div id="ruleMode" class="btn-grid"></div></div>
+                <div class="form-group"><label class="form-label" id="ruleShiftsLabel">Erlaubte Schichten</label><div id="ruleShifts" class="btn-grid"></div></div>
+                <div class="form-row">
+                    <div class="form-group"><label class="form-label">gilt ab</label><input type="month" class="form-input" id="ruleFrom"></div>
+                    <div class="form-group"><label class="form-label">bis (leer = unbegrenzt)</label><input type="month" class="form-input" id="ruleTo"></div>
+                </div>
+                <div style="display:flex;gap:10px">
+                    <button class="btn btn-primary" style="flex:1" id="ruleSaveBtn" onclick="addRule()">+ Regel hinzufügen</button>
+                    <button class="btn btn-secondary" style="flex:1;display:none" id="ruleCancelBtn" onclick="cancelRuleEdit()">Abbrechen</button>
+                </div>
             </div>
             <div class="card">
-                <div class="card-title">📜 Aktive Dauerregeln</div>
+                <div class="card-title">📜 Dauerregeln</div>
                 <div id="ruleList"></div>
             </div>
         </div>
@@ -629,6 +638,28 @@ function migratePlans() {
         data.plans = {};
         if (data.currentPlan) storeCurrentPlan();
     }
+    initFreiMinusFrom();
+}
+
+// ---------- „Frei“ = AZV = Minusstunden (ab v16.20) ----------
+// Früher hat ein Frei-Wunsch den Tag aus dem Soll genommen (keine Minusstunden).
+// Jetzt zählt der Tag im Soll mit → Minusstunden. Damit sich abgeschlossene Monate
+// und der Überstunden-Übertrag nicht nachträglich ändern, gilt die neue Rechnung
+// erst ab dem ersten offenen Monat (data.freiMinusFrom, wird einmal festgelegt).
+function initFreiMinusFrom() {
+    if (data.freiMinusFrom) return false;
+    const months = Object.keys(data.plans || {}).sort();
+    const open = months.filter(k => !isMonthLocked(k));
+    if (open.length) data.freiMinusFrom = open[0];
+    else if (months.length) data.freiMinusFrom = addMonths(months[months.length - 1], 1);
+    else data.freiMinusFrom = '0000-00';
+    return true;
+}
+
+// Zählt dieser Tag NICHT zum Soll? (Urlaub immer; Frei nur in Monaten vor der Umstellung)
+function wishSkipsTarget(wish, mk) {
+    if (wish === 'Urlaub') return true;
+    return wish === 'FREI' && mk < (data.freiMinusFrom || '0000-00');
 }
 
 // Nach dem Laden fremder Daten (Backup, Datei, GitHub): Pläne vereinheitlichen
@@ -1946,7 +1977,7 @@ function deleteEmployee(id) {
     if (!e) return;
     const mk = monthKey();
     askConfirm('Aus dem Team entfernen?',
-        `„${e.name}“ ab ${monthLabelLong(mk)} entfernen? Frühere Monate bleiben erhalten. Dienste und Wünsche ab ${monthLabelLong(mk)} werden gelöscht.`,
+        `„${e.name}“ ab ${monthLabelLong(mk)} entfernen? Frühere Monate bleiben erhalten. Dienste und Wünsche ab ${monthLabelLong(mk)} werden gelöscht (abgeschlossene Monate bleiben unverändert).`,
         'Entfernen',
         () => {
             removeEmployeeFrom(e, mk);
@@ -1973,13 +2004,14 @@ function removeEmployeeFrom(e, mk) {
     // Wünsche ab diesem Monat entfernen
     for (const dk of Object.keys(data.wishes || {})) {
         const [y, m] = dk.split('-').map(Number);
-        if (`${y}-${String(m).padStart(2, '0')}` >= mk && data.wishes[dk][id] !== undefined) {
+        const wmk = `${y}-${String(m).padStart(2, '0')}`;
+        if (wmk >= mk && !isMonthLocked(wmk) && data.wishes[dk][id] !== undefined) {
             delete data.wishes[dk][id];
             if (Object.keys(data.wishes[dk]).length === 0) delete data.wishes[dk];
         }
     }
-    // Dauerregeln gelten nur für aktive Mitarbeiter
-    data.permanentRules = data.permanentRules.filter(r => r.employee !== id);
+    // Dauerregeln enden im Vormonat (frühere Monate behalten ihre Regeln)
+    endRulesFor(id, mk, e.startMonth);
     // Erst in diesem Monat angelegt und nirgends verwendet → komplett löschen
     if (e.startMonth >= mk && !collectPersonKeys().has(id)) {
         data.employees = data.employees.filter(x => x.id !== id);
@@ -2035,7 +2067,7 @@ function computeMonthStats(id, mk) {
         const wish = data.wishes[`${y}-${m}-${d}`]?.[id];
         const wd = isWorkday(y, m, d, holidays);
         if (wd && wish === 'Urlaub') s.vacation++;
-        if (wd && wish !== 'Urlaub' && wish !== 'FREI') s.target += 8 * (emp.percent / 100);
+        if (wd && !wishSkipsTarget(wish, mk)) s.target += 8 * (emp.percent / 100);
         if (!plan) continue;
         for (const [sid, si] of Object.entries(SHIFT_TYPES)) {
             if (plan[`${d}_${sid}`] !== id) continue;
@@ -2265,6 +2297,12 @@ function renderWishes() {
     const cv = sel.value;
     sel.innerHTML = monthEmployees().filter(e => e.percent > 0).map(e => `<option value="${e.id}">${esc(e.name)}</option>`).join('');
     if (cv && monthEmployees().some(e => e.id === cv)) sel.value = cv;
+    const locked = isMonthLocked();
+    document.getElementById('wishLockInfo').innerHTML = locked
+        ? `<div class="info-box" style="color:#92400e">🔒 ${MONTHS[data.currentMonth - 1]} ${data.currentYear} ist abgeschlossen – Wünsche können nicht geändert werden.</div>` : '';
+    const btn = document.getElementById('wishAddBtn');
+    btn.disabled = locked; btn.style.opacity = locked ? 0.4 : '';
+    if (locked) selectedWishDays.clear();
     renderWishCalendar();
     renderWishList();
     if (typeof spRenderPreview === 'function' && !spImportPreview) spRenderPreview();
@@ -2300,11 +2338,20 @@ function renderWishCalendar() {
     document.getElementById('wishCalendar').innerHTML = html;
 }
 
-function toggleWishDay(d) { selectedWishDays.has(d) ? selectedWishDays.delete(d) : selectedWishDays.add(d); renderWishCalendar(); }
+// Abgeschlossener Monat: Wünsche bleiben, wie sie sind
+function guardWishLocked(mk = monthKey()) {
+    if (!isMonthLocked(mk)) return false;
+    const [y, m] = mk.split('-').map(Number);
+    showToast(`🔒 ${MONTHS[m - 1]} ${y} ist abgeschlossen – Wünsche bleiben unverändert`, 'error');
+    return true;
+}
+
+function toggleWishDay(d) { if (guardWishLocked()) return; selectedWishDays.has(d) ? selectedWishDays.delete(d) : selectedWishDays.add(d); renderWishCalendar(); }
 
 function addWish() {
     const emp = document.getElementById('wishEmp').value;
     const type = document.getElementById('wishType').value;
+    if (guardWishLocked()) return;
     if (!emp || selectedWishDays.size === 0) { showToast('Tage wählen!', 'error'); return; }
     for (const d of selectedWishDays) { const dk = `${data.currentYear}-${data.currentMonth}-${d}`; if (!data.wishes[dk]) data.wishes[dk] = {}; data.wishes[dk][emp] = type; }
     selectedWishDays.clear(); saveData(); renderWishes(); showToast('Gespeichert!', 'success');
@@ -2315,10 +2362,10 @@ function renderWishList() {
     let wishes = [];
     for (let d = 1; d <= days; d++) { const dk = `${data.currentYear}-${data.currentMonth}-${d}`; for (const [emp, w] of Object.entries(data.wishes[dk] || {})) wishes.push({ d, emp, w, dk }); }
     document.getElementById('wishList').innerHTML = wishes.length === 0 ? '<div style="text-align:center;color:var(--text-muted)">Keine Wünsche</div>' :
-        wishes.map(x => `<div class="rule-item"><div><div class="rule-name">${esc(nameOf(x.emp))}</div><div class="rule-details">${x.d}. ${MONTHS[data.currentMonth-1]}: ${label(x.w)}</div></div><button class="btn-icon danger" onclick="deleteWish('${x.dk}','${x.emp}')">✕</button></div>`).join('');
+        wishes.map(x => `<div class="rule-item"><div><div class="rule-name">${esc(nameOf(x.emp))}</div><div class="rule-details">${x.d}. ${MONTHS[data.currentMonth-1]}: ${label(x.w)}</div></div><button class="btn-icon danger" onclick="deleteWish('${x.dk}','${x.emp}')" ${isMonthLocked() ? 'disabled style="opacity:0.3"' : ''}>✕</button></div>`).join('');
 }
 
-function deleteWish(dk, emp) { if (data.wishes[dk]) { delete data.wishes[dk][emp]; if (Object.keys(data.wishes[dk]).length === 0) delete data.wishes[dk]; } saveData(); renderWishes(); }
+function deleteWish(dk, emp) { const [wy, wm] = dk.split('-').map(Number); if (guardWishLocked(monthKey(wy, wm))) return; if (data.wishes[dk]) { delete data.wishes[dk][emp]; if (Object.keys(data.wishes[dk]).length === 0) delete data.wishes[dk]; } saveData(); renderWishes(); }
 
 // Wunsch für einen Zeitraum (z. B. Urlaub 28.12.–10.01.)
 function addWishRange() {
@@ -2335,9 +2382,10 @@ function addWishRange() {
     if (end < cur) { showToast('„bis“ liegt vor „von“!', 'error'); return; }
     if ((end - cur) / 86400000 > 366) { showToast('Höchstens 1 Jahr!', 'error'); return; }
     const skip = document.getElementById('wishSkipWE').checked;
-    let n = 0;
+    let n = 0, skippedLocked = 0;
     while (cur <= end) {
         const y = cur.getFullYear(), m = cur.getMonth() + 1, d = cur.getDate();
+        if (isMonthLocked(monthKey(y, m))) { skippedLocked++; cur.setDate(cur.getDate() + 1); continue; }
         const iso = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
         const we = cur.getDay() === 0 || cur.getDay() === 6 || getHolidays(y).has(iso);
         if (!(skip && we)) {
@@ -2349,37 +2397,151 @@ function addWishRange() {
         cur.setDate(cur.getDate() + 1);
     }
     saveData(); renderWishes();
-    showToast(`${n} Tage gespeichert (${label(type)})`, 'success');
+    showToast(`${n} Tage gespeichert (${label(type)})` + (skippedLocked ? ` · ${skippedLocked} Tage in abgeschlossenen Monaten übersprungen` : ''), n ? 'success' : 'error');
 }
 </script>
     <script>
 // Reiter Regeln: Dauerregeln
-// ========== RULES ==========
+//
+// Eine Regel: { employee, weekdays: [0..6], mode: 'allow'|'deny', allowedShifts / shifts, fromMonth, toMonth }
+// - mode 'allow' („nur erlaubt“): an diesen Tagen nur die gewählten Schichten (ältere Regeln: allowedShifts)
+// - mode 'deny'  („nicht erlaubt“): an diesen Tagen alles außer den gewählten Schichten
+// - 'FREI' heißt in den Regeln „AZV“ (freier Tag = Minusstunden)
+// - fromMonth / toMonth ("2027-01"): Gültigkeit; leer = unbegrenzt
+// Intern wird jede Regel auf die erlaubten Schichten zurückgeführt (ruleAllowed),
+// damit der Algorithmus nur eine Form kennt.
+
+const RULE_SHIFTS = ['Frueh', 'Spaet', 'Nacht', 'FREI'];
+const RULE_LABELS = { Frueh: 'Früh', Spaet: 'Spät', Nacht: 'Nacht', FREI: 'AZV' };
+function ruleLabel(s) { return RULE_LABELS[s] || label(s); }
+
+// Erlaubte Schichten einer Regel
+function ruleAllowed(r) {
+    if (r.mode === 'deny') return RULE_SHIFTS.filter(s => !(r.shifts || []).includes(s));
+    return r.allowedShifts || [];
+}
+
+function ruleActiveIn(r, mk) {
+    return (!r.fromMonth || mk >= r.fromMonth) && (!r.toMonth || mk <= r.toMonth);
+}
+
+// Regeln eines Mitarbeiters für einen Wochentag im Monat mk (Standard: angezeigter Monat)
+function rulesFor(emp, wd, mk = monthKey()) {
+    return (data.permanentRules || []).filter(r => r.employee === emp && r.weekdays.includes(wd) && ruleActiveIn(r, mk));
+}
+
+// Mitarbeiter verlässt das Team ab mk: Regeln enden im Vormonat
+function endRulesFor(id, mk, startMonth = null) {
+    const last = addMonths(mk, -1);
+    if (startMonth && startMonth >= mk) {      // war nie vor mk im Team → Regeln ganz entfernen
+        data.permanentRules = (data.permanentRules || []).filter(r => r.employee !== id);
+        return;
+    }
+    data.permanentRules = (data.permanentRules || []).filter(r => {
+        if (r.employee !== id) return true;
+        if (r.fromMonth && r.fromMonth >= mk) return false;       // hätte erst danach gegolten
+        if (!r.toMonth || r.toMonth > last) r.toMonth = last;
+        return true;
+    });
+}
+
+// ========== FORMULAR ==========
+let ruleMode = 'allow';
+let editingRule = null;   // Index der Regel, die bearbeitet wird
+
 function renderRules() {
     const sel = document.getElementById('ruleEmp');
     const cv = sel.value;
-    sel.innerHTML = monthEmployees().filter(e => e.percent > 0).map(e => `<option value="${e.id}">${esc(e.name)}</option>`).join('');
-    if (cv && monthEmployees().some(e => e.id === cv)) sel.value = cv;
+    const emps = monthEmployees().filter(e => e.percent > 0);
+    let opts = emps.map(e => `<option value="${e.id}">${esc(e.name)}</option>`).join('');
+    const editEmp = editingRule !== null ? data.permanentRules[editingRule]?.employee : null;
+    if (editEmp && !emps.some(e => e.id === editEmp)) opts += `<option value="${editEmp}">${esc(nameOf(editEmp))}</option>`;
+    sel.innerHTML = opts;
+    if (editEmp) sel.value = editEmp;
+    else if (cv && emps.some(e => e.id === cv)) sel.value = cv;
     document.getElementById('ruleWeekdays').innerHTML = DAYS.map((n, i) => `<button class="toggle-btn ${selectedRuleWeekdays.has(i) ? 'active' : ''}" onclick="toggleRuleWeekday(${i})">${n}</button>`).join('');
-    document.getElementById('ruleShifts').innerHTML = ['Frueh', 'Spaet', 'Nacht', 'FREI'].map(s => `<button class="toggle-btn ${selectedRuleShifts.has(s) ? 'active' : ''}" onclick="toggleRuleShift('${s}')">${label(s)}</button>`).join('');
+    document.getElementById('ruleMode').innerHTML =
+        `<button class="toggle-btn ${ruleMode === 'allow' ? 'active' : ''}" onclick="setRuleMode('allow')">✅ nur erlaubt</button>` +
+        `<button class="toggle-btn ${ruleMode === 'deny' ? 'active' : ''}" onclick="setRuleMode('deny')">🚫 nicht erlaubt</button>`;
+    document.getElementById('ruleShiftsLabel').textContent = ruleMode === 'allow' ? 'Erlaubte Schichten' : 'Nicht erlaubte Schichten';
+    document.getElementById('ruleShifts').innerHTML = RULE_SHIFTS.map(s => `<button class="toggle-btn ${selectedRuleShifts.has(s) ? 'active' : ''}" onclick="toggleRuleShift('${s}')">${ruleLabel(s)}</button>`).join('');
+    const from = document.getElementById('ruleFrom');
+    if (!from.value && editingRule === null) from.value = monthKey();
+    document.getElementById('ruleSaveBtn').textContent = editingRule === null ? '+ Regel hinzufügen' : '💾 Änderung speichern';
+    document.getElementById('ruleCancelBtn').style.display = editingRule === null ? 'none' : '';
     renderRuleList();
 }
 
 function toggleRuleWeekday(i) { selectedRuleWeekdays.has(i) ? selectedRuleWeekdays.delete(i) : selectedRuleWeekdays.add(i); renderRules(); }
 function toggleRuleShift(s) { selectedRuleShifts.has(s) ? selectedRuleShifts.delete(s) : selectedRuleShifts.add(s); renderRules(); }
+function setRuleMode(m) { ruleMode = m; renderRules(); }
+
+function resetRuleForm() {
+    editingRule = null; ruleMode = 'allow';
+    selectedRuleWeekdays.clear(); selectedRuleShifts.clear();
+    document.getElementById('ruleFrom').value = monthKey();
+    document.getElementById('ruleTo').value = '';
+}
 
 function addRule() {
     if (selectedRuleWeekdays.size === 0 || selectedRuleShifts.size === 0) { showToast('Tage und Schichten wählen!', 'error'); return; }
-    data.permanentRules.push({ employee: document.getElementById('ruleEmp').value, weekdays: [...selectedRuleWeekdays], allowedShifts: [...selectedRuleShifts] });
-    selectedRuleWeekdays.clear(); selectedRuleShifts.clear(); saveData(); renderRules(); showToast('Regel hinzugefügt!', 'success');
+    if (ruleMode === 'deny' && selectedRuleShifts.size === RULE_SHIFTS.length) { showToast('Mindestens eine Schicht muss erlaubt bleiben!', 'error'); return; }
+    const fromMonth = document.getElementById('ruleFrom').value || null;
+    const toMonth = document.getElementById('ruleTo').value || null;
+    if (fromMonth && toMonth && toMonth < fromMonth) { showToast('„bis“ liegt vor „ab“!', 'error'); return; }
+    const shifts = RULE_SHIFTS.filter(s => selectedRuleShifts.has(s));
+    const rule = { employee: document.getElementById('ruleEmp').value, weekdays: [...selectedRuleWeekdays].sort(), mode: ruleMode };
+    if (ruleMode === 'deny') rule.shifts = shifts; else rule.allowedShifts = shifts;
+    if (fromMonth) rule.fromMonth = fromMonth;
+    if (toMonth) rule.toMonth = toMonth;
+    const editing = editingRule !== null;
+    if (editing) data.permanentRules[editingRule] = rule; else data.permanentRules.push(rule);
+    resetRuleForm(); saveData(); renderRules();
+    showToast(editing ? 'Regel geändert!' : 'Regel hinzugefügt!', 'success');
+}
+
+function editRule(i) {
+    const r = data.permanentRules[i];
+    if (!r) return;
+    editingRule = i;
+    ruleMode = r.mode === 'deny' ? 'deny' : 'allow';
+    selectedRuleWeekdays = new Set(r.weekdays);
+    selectedRuleShifts = new Set(r.mode === 'deny' ? r.shifts : r.allowedShifts);
+    document.getElementById('ruleFrom').value = r.fromMonth || '';
+    document.getElementById('ruleTo').value = r.toMonth || '';
+    renderRules();
+    document.getElementById('page-rules').scrollIntoView({ behavior: 'smooth' });
+}
+
+function cancelRuleEdit() { resetRuleForm(); renderRules(); }
+
+function ruleValidityText(r) {
+    const f = r.fromMonth ? monthLabelLong(r.fromMonth) : null, t = r.toMonth ? monthLabelLong(r.toMonth) : null;
+    if (f && t) return `${f} – ${t}`;
+    if (f) return `ab ${f}`;
+    if (t) return `bis ${t}`;
+    return 'immer';
 }
 
 function renderRuleList() {
-    document.getElementById('ruleList').innerHTML = data.permanentRules.length === 0 ? '<div style="text-align:center;color:var(--text-muted)">Keine Regeln</div>' :
-        data.permanentRules.map((r, i) => `<div class="rule-item"><div><div class="rule-name">${esc(nameOf(r.employee))}</div><div class="rule-details">${r.weekdays.map(d => DAYS[d]).join(', ')}: ${r.allowedShifts.map(label).join(', ')}</div></div><button class="btn-icon danger" onclick="deleteRule(${i})">✕</button></div>`).join('');
+    const mk = monthKey();
+    const rules = data.permanentRules || [];
+    document.getElementById('ruleList').innerHTML = rules.length === 0 ? '<div style="text-align:center;color:var(--text-muted)">Keine Regeln</div>' :
+        rules.map((r, i) => {
+            const what = r.mode === 'deny' ? `nicht ${r.shifts.map(ruleLabel).join(', ')}` : `nur ${r.allowedShifts.map(ruleLabel).join(', ')}`;
+            const active = ruleActiveIn(r, mk);
+            return `<div class="rule-item" style="${active ? '' : 'opacity:0.5'}"><div><div class="rule-name">${esc(nameOf(r.employee))}</div>` +
+                `<div class="rule-details">${r.weekdays.map(d => DAYS[d]).join(', ')}: ${what} · ${ruleValidityText(r)}${active ? '' : ` (gilt nicht im ${monthLabelLong(mk)})`}</div></div>` +
+                `<div style="display:flex;gap:4px"><button class="btn-icon" onclick="editRule(${i})" title="Bearbeiten">✏️</button>` +
+                `<button class="btn-icon danger" onclick="deleteRule(${i})" title="Löschen">✕</button></div></div>`;
+        }).join('');
 }
 
-function deleteRule(i) { data.permanentRules.splice(i, 1); saveData(); renderRules(); }
+function deleteRule(i) {
+    if (editingRule === i) resetRuleForm();
+    else if (editingRule !== null && editingRule > i) editingRule--;
+    data.permanentRules.splice(i, 1); saveData(); renderRules();
+}
 </script>
     <script>
 // Plan erzeugen (150 Simulationen, die beste gewinnt)
@@ -2536,7 +2698,7 @@ function simulate() {
         for (let d = 1; d <= days; d++) {
             const dk = `${data.currentYear}-${data.currentMonth}-${d}`;
             const wish = data.wishes[dk]?.[e.id];
-            if (!isWEorHoliday(d, holidays) && wish !== 'Urlaub' && wish !== 'FREI') {
+            if (!isWEorHoliday(d, holidays) && !wishSkipsTarget(wish, monthKey())) {
                 target += 8 * (e.percent / 100);
             }
         }
@@ -2597,9 +2759,9 @@ function simulate() {
             if (wish === 'Urlaub' || wish === 'FREI') continue;
             if (plan[`${d}_AZV_${e.id}`]) continue;
             
-            const rules = data.permanentRules.filter(r => r.employee === e.id && r.weekdays.includes(wd));
+            const rules = rulesFor(e.id, wd);
             if (rules.length > 0) {
-                const onlyFrei = rules.every(r => r.allowedShifts.length === 1 && r.allowedShifts[0] === 'FREI');
+                const onlyFrei = rules.some(r => { const a = ruleAllowed(r); return a.length === 1 && a[0] === 'FREI'; });
                 if (onlyFrei) {
                     plan[`${d}_AZV_${e.id}`] = true;
                     stats[e.id].azv++;
@@ -2886,11 +3048,12 @@ function canWork(emp, d, shift, plan, mustAZV, canSpaetOrAZV, holidays) {
     if (wish.includes('KEIN_WE') && (shift === 'WE_Tag' || shift === 'WE_Nacht')) return false;
     
     const wd = getWeekday(d);
-    const rules = data.permanentRules.filter(r => r.employee === emp && r.weekdays.includes(wd));
+    const rules = rulesFor(emp, wd);
     if (rules.length > 0) {
         const typeMap = { 'F': 'Frueh', 'S': 'Spaet', 'N': 'Nacht' };
         const shiftType = typeMap[SHIFT_TYPES[shift].type] || '';
-        if (!rules.some(r => r.allowedShifts.includes(shiftType))) return false;
+        // Mehrere Regeln für denselben Tag: jede muss die Schicht erlauben
+        if (!rules.every(r => ruleAllowed(r).includes(shiftType))) return false;
     }
     
     if (mustAZV[emp]?.has(d) && shift !== 'Nacht' && shift !== 'WE_Nacht') return false;
@@ -3193,7 +3356,7 @@ function recalcStats() {
             for (let d = 1; d <= days; d++) {
                 const dk = `${data.currentYear}-${data.currentMonth}-${d}`;
                 const wish = data.wishes[dk]?.[e.id];
-                if (!isWEorHoliday(d, holidays) && wish !== 'Urlaub' && wish !== 'FREI') target += 8 * (e.percent / 100);
+                if (!isWEorHoliday(d, holidays) && !wishSkipsTarget(wish, monthKey())) target += 8 * (e.percent / 100);
             }
         }
         stats[e.id] = { target, actual: 0, early: 0, late: 0, night: 0, weekend: 0, azv: 0 };
@@ -3491,6 +3654,7 @@ function spBuildPreview(parsed) {
     const desiredByEmpMonth = new Map();   // `${id}|${mk}` → Map(d → wish)
 
     for (const r of rows) {
+        if (isMonthLocked(r.mk)) continue;   // abgeschlossener Monat: Wünsche bleiben unverändert
         const emp = spFindEmployee(r, monthEmployees(r.mk));
         if (!emp) { others.set(spNormName(r.name), r.name); continue; }
         matched.add(emp.id);
@@ -3521,9 +3685,9 @@ function spBuildPreview(parsed) {
     }
 
     // Exportdatum gegenüber dem zuletzt übernommenen
-    const older = months.filter(mk => exportDate && data.spImports?.[mk] && exportDate < data.spImports[mk]);
+    const older = months.filter(mk => !isMonthLocked(mk) && exportDate && data.spImports?.[mk] && exportDate < data.spImports[mk]);
     const missing = [];   // IDs
-    for (const mk of months) for (const e of monthEmployees(mk)) {
+    for (const mk of months) if (!isMonthLocked(mk)) for (const e of monthEmployees(mk)) {
         if (e.percent > 0 && !matched.has(e.id) && !missing.includes(e.id)) missing.push(e.id);
     }
     const locked = months.filter(mk => isMonthLocked(mk));
@@ -3614,7 +3778,7 @@ function spRenderPreview() {
     if (p.older.length) {
         html += `<div class="info-box" style="color:var(--danger)">⚠️ Dieser Export ist <b>älter</b> als der zuletzt übernommene (${p.older.map(mk => `${spMonthName(mk)}: ${spFmtDate(data.spImports[mk])}`).join(', ')}). Normalerweise nicht übernehmen.</div>`;
     }
-    if (p.locked.length) html += `<div class="info-box" style="color:#92400e">🔒 ${p.locked.map(spMonthName).join(', ')} ist abgeschlossen – Wünsche werden gespeichert, der Plan bleibt unverändert.</div>`;
+    if (p.locked.length) html += `<div class="info-box" style="color:#92400e">🔒 ${p.locked.map(spMonthName).join(', ')} abgeschlossen – übersprungen, Wünsche und Plan bleiben unverändert.</div>`;
     if (p.changes.length) {
         const n = t => p.changes.filter(c => c.type === t).length;
         html += `<div class="info-box"><b>Änderungen:</b> ➕ ${n('neu')} neu · ✏️ ${n('geändert')} geändert · ➖ ${n('entfällt')} entfallen</div>`;
@@ -3648,7 +3812,7 @@ function spApplyImport() {
             (data.spWishes[dk] ||= {})[c.id] = c.to;
         }
     }
-    for (const mk of p.months) if (p.exportDate && (!data.spImports[mk] || p.exportDate >= data.spImports[mk] || p.older.includes(mk))) data.spImports[mk] = p.exportDate;
+    for (const mk of p.months) if (!isMonthLocked(mk) && p.exportDate && (!data.spImports[mk] || p.exportDate >= data.spImports[mk] || p.older.includes(mk))) data.spImports[mk] = p.exportDate;
     data.spLastReport = { exportDate: p.exportDate, at: new Date().toISOString(), months: p.months, changes: p.changes, conflicts: spPlanConflicts(p.changes) };
     spImportPreview = null;
     saveData();
@@ -3691,7 +3855,12 @@ function init() {
     initGitHub();
 }
 
-function renderAll() { migratePlans(); migrateEmployees(); renderEmployees(); renderPlan(); }
+function renderAll() {
+    migratePlans(); migrateEmployees(); renderEmployees(); renderPlan();
+    // Offene Reiter Wünsche/Regeln mit dem neuen Monat (z. B. 🔒) aktualisieren
+    if (typeof renderWishes === 'function' && document.getElementById('page-wishes')?.classList.contains('active')) renderWishes();
+    if (typeof renderRules === 'function' && document.getElementById('page-rules')?.classList.contains('active')) renderRules();
+}
 document.addEventListener('DOMContentLoaded', init);
 </script>
 </body>
