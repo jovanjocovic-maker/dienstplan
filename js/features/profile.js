@@ -31,7 +31,7 @@ function computeMonthStats(id, mk) {
         const wish = data.wishes[`${y}-${m}-${d}`]?.[id];
         const wd = isWorkday(y, m, d, holidays);
         if (wd && wish === 'Urlaub') s.vacation++;
-        if (wd && wish !== 'Urlaub' && wish !== 'FREI') s.target += 8 * (emp.percent / 100);
+        if (wd && !wishSkipsTarget(wish, mk)) s.target += 8 * (emp.percent / 100);
         if (!plan) continue;
         for (const [sid, si] of Object.entries(SHIFT_TYPES)) {
             if (plan[`${d}_${sid}`] !== id) continue;

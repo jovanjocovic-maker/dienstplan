@@ -29,6 +29,28 @@ function migratePlans() {
         data.plans = {};
         if (data.currentPlan) storeCurrentPlan();
     }
+    initFreiMinusFrom();
+}
+
+// ---------- „Frei“ = AZV = Minusstunden (ab v16.20) ----------
+// Früher hat ein Frei-Wunsch den Tag aus dem Soll genommen (keine Minusstunden).
+// Jetzt zählt der Tag im Soll mit → Minusstunden. Damit sich abgeschlossene Monate
+// und der Überstunden-Übertrag nicht nachträglich ändern, gilt die neue Rechnung
+// erst ab dem ersten offenen Monat (data.freiMinusFrom, wird einmal festgelegt).
+function initFreiMinusFrom() {
+    if (data.freiMinusFrom) return false;
+    const months = Object.keys(data.plans || {}).sort();
+    const open = months.filter(k => !isMonthLocked(k));
+    if (open.length) data.freiMinusFrom = open[0];
+    else if (months.length) data.freiMinusFrom = addMonths(months[months.length - 1], 1);
+    else data.freiMinusFrom = '0000-00';
+    return true;
+}
+
+// Zählt dieser Tag NICHT zum Soll? (Urlaub immer; Frei nur in Monaten vor der Umstellung)
+function wishSkipsTarget(wish, mk) {
+    if (wish === 'Urlaub') return true;
+    return wish === 'FREI' && mk < (data.freiMinusFrom || '0000-00');
 }
 
 // Nach dem Laden fremder Daten (Backup, Datei, GitHub): Pläne vereinheitlichen

@@ -13,7 +13,7 @@ function simulate() {
         for (let d = 1; d <= days; d++) {
             const dk = `${data.currentYear}-${data.currentMonth}-${d}`;
             const wish = data.wishes[dk]?.[e.id];
-            if (!isWEorHoliday(d, holidays) && wish !== 'Urlaub' && wish !== 'FREI') {
+            if (!isWEorHoliday(d, holidays) && !wishSkipsTarget(wish, monthKey())) {
                 target += 8 * (e.percent / 100);
             }
         }

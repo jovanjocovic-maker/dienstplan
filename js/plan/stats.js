@@ -31,7 +31,7 @@ function recalcStats() {
             for (let d = 1; d <= days; d++) {
                 const dk = `${data.currentYear}-${data.currentMonth}-${d}`;
                 const wish = data.wishes[dk]?.[e.id];
-                if (!isWEorHoliday(d, holidays) && wish !== 'Urlaub' && wish !== 'FREI') target += 8 * (e.percent / 100);
+                if (!isWEorHoliday(d, holidays) && !wishSkipsTarget(wish, monthKey())) target += 8 * (e.percent / 100);
             }
         }
         stats[e.id] = { target, actual: 0, early: 0, late: 0, night: 0, weekend: 0, azv: 0 };
