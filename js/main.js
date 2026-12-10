@@ -20,5 +20,10 @@ function init() {
     initGitHub();
 }
 
-function renderAll() { migratePlans(); migrateEmployees(); renderEmployees(); renderPlan(); }
+function renderAll() {
+    migratePlans(); migrateEmployees(); renderEmployees(); renderPlan();
+    // Offene Reiter Wünsche/Regeln mit dem neuen Monat (z. B. 🔒) aktualisieren
+    if (typeof renderWishes === 'function' && document.getElementById('page-wishes')?.classList.contains('active')) renderWishes();
+    if (typeof renderRules === 'function' && document.getElementById('page-rules')?.classList.contains('active')) renderRules();
+}
 document.addEventListener('DOMContentLoaded', init);
