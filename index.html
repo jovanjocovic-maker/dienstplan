@@ -224,6 +224,17 @@
         </div>
     </div>
 
+    <div class="modal-overlay" id="ghChoiceModal">
+        <div class="modal">
+            <div class="modal-title">☁️ Welche Daten sollen gelten?</div>
+            <p style="color:var(--text-muted);margin-bottom:12px">In diesem Browser und auf GitHub sind unterschiedliche Daten gespeichert. Es wird nichts überschrieben, bis du entscheidest.</p>
+            <p style="margin-bottom:6px"><b>In diesem Browser:</b><br><span id="ghChoiceLocal"></span></p>
+            <p style="margin-bottom:16px"><b>Auf GitHub:</b><br><span id="ghChoiceRemote"></span></p>
+            <button class="btn btn-primary" style="margin-bottom:10px" onclick="ghChoiceKeepLocal()">⬆️ Daten aus diesem Browser behalten<br><small style="font-weight:400">Die Daten auf GitHub werden durch diese ersetzt</small></button>
+            <button class="btn btn-secondary" style="width:100%" onclick="ghChoiceLoadRemote()">⬇️ Daten von GitHub laden<br><small style="font-weight:400">Die Daten in diesem Browser werden ersetzt (eine Kopie bleibt im Browser)</small></button>
+        </div>
+    </div>
+
     <div class="modal-overlay" id="deleteModal">
         <div class="modal">
             <div class="modal-title" id="deleteTitle">Löschen?</div>

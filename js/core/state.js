@@ -18,6 +18,14 @@ let data = {
     currentStats: null
 };
 
+// Beispiel-Team erkennen: nur Namen wie „Facharzt 1“ / „Assistenzarzt 2“ (oder gar kein Team).
+// Ein Beispiel-Team ist nie „echte“ Daten: es wird nicht auf GitHub gespeichert und
+// überschreibt nie ein selbst eingegebenes Team.
+const EXAMPLE_NAME = /^(Facharzt|Assistenzarzt) \d+$/;
+function isExampleTeam(employees) {
+    return !employees || !employees.length || employees.every(e => EXAMPLE_NAME.test(String(e.name || '').trim()));
+}
+
 let deleteCallback = null;
 let selectedWishDays = new Set();
 let selectedRuleWeekdays = new Set();

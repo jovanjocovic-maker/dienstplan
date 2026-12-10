@@ -109,14 +109,27 @@ function ghFindPlainNames(p, idPattern = /^P\d+$/) {
     return bad;
 }
 
+// Nur das Beispiel-Team im Browser? Dann wird nichts davon hochgeladen –
+// GitHub bekommt nur eine leere Hülle (für Passwort-Prüfung), damit Beispieldaten
+// nie ein echtes Team überschreiben können.
+function ghEmptyPayload() {
+    return { employees: [], wishes: {}, permanentRules: [], plans: {}, currentPlan: null, currentStats: null,
+             currentYear: data.currentYear, currentMonth: data.currentMonth };
+}
+
 async function ghBuildFile() {
     migrateEmployees(); // sicherstellen: überall nur IDs
-    const employees = [];
-    for (const e of data.employees) {
-        const { name, ...rest } = e;
-        employees.push({ ...rest, nameEnc: await encryptText(ghKey, name) });
+    let payload;
+    if (isExampleTeam(data.employees)) {
+        payload = ghEmptyPayload();
+    } else {
+        const employees = [];
+        for (const e of data.employees) {
+            const { name, ...rest } = e;
+            employees.push({ ...rest, nameEnc: await encryptText(ghKey, name) });
+        }
+        payload = { ...data, employees };
     }
-    const payload = { ...data, employees };
     if (ghFindPlainNames(payload).length) {
         throw new Error('Sicherheitsprüfung: Name nicht verschlüsselt – Hochladen abgebrochen');
     }
@@ -190,6 +203,12 @@ async function ghReadFileV1(file) {
 // ---------- Hochladen ----------
 async function ghUpload() {
     if (!ghKey) return;
+    if (isExampleTeam(data.employees)) {
+        // Beispiel-Team wird nicht gespeichert – nichts zu tun
+        ghSyncedAt = data.savedAt || 0;
+        ghState = 'connected'; renderGitHubStatus();
+        return;
+    }
     ghState = 'syncing'; renderGitHubStatus();
     try {
         const savedAt = data.savedAt;
@@ -204,6 +223,98 @@ async function ghUpload() {
         showToast('⚠️ GitHub: ' + err.message, 'error');
     }
     renderGitHubStatus();
+}
+
+// ---------- Beim Entsperren: welche Daten gelten? ----------
+// Grundsatz: Was im Browser selbst eingegeben wurde, wird nie ohne Nachfrage überschrieben.
+let ghPending = null; // { file, sha } während der Auswahl-Dialog offen ist
+
+async function ghRemoteIsExample(file) {
+    try { return isExampleTeam((await ghReadFile(file)).employees); } catch (e) { return false; }
+}
+
+// Inhalt ohne Anzeige-/Zeitfelder, Schlüssel sortiert – zum Vergleichen
+function ghContentKey(d) {
+    const { currentYear, currentMonth, currentPlan, currentStats, savedAt, ghLinked, ...rest } = d || {};
+    const sortKeys = v => Array.isArray(v) ? v.map(sortKeys)
+        : (v && typeof v === 'object') ? Object.keys(v).sort().reduce((o, k) => (v[k] === undefined ? o : (o[k] = sortKeys(v[k]), o)), {})
+        : v;
+    return JSON.stringify(sortKeys(rest));
+}
+
+async function ghKeepLocal(msg) {
+    data.ghLinked = ghRepoId();
+    saveLocalOnly();
+    await ghUpload();
+    if (ghState === 'connected' && msg) showToast(msg, 'success');
+}
+
+async function ghDecideOnUnlock(file, sha, remote, lock) {
+    if (typeof storeCurrentPlan === 'function') storeCurrentPlan();
+    const localExample = isExampleTeam(data.employees);
+    const remoteExample = isExampleTeam(remote.employees);
+    const linked = data.ghLinked === ghRepoId();
+
+    // 1. Auf GitHub nur Beispiel/leer → Browser-Daten bleiben
+    if (remoteExample) {
+        if (localExample) { data.ghLinked = ghRepoId(); saveLocalOnly(); ghSyncedAt = data.savedAt || 0; ghState = 'connected'; ghRememberLock(); return; }
+        return ghKeepLocal('Dein Team aus dem Browser wurde auf GitHub gespeichert');
+    }
+    // 2. Im Browser nur Beispiel → GitHub laden
+    if (localExample) {
+        await ghApplyRemote(file, sha);
+        return showToast('Daten von GitHub geladen', 'success');
+    }
+    // 3. Beide gleich → nur verbinden
+    if (ghContentKey(remote) === ghContentKey(data)) {
+        await ghApplyRemote(file, sha);
+        return showToast('Daten von GitHub geladen', 'success');
+    }
+    if (linked) {
+        const localChanged = (data.savedAt || 0) > (lock?.syncedAt || 0);
+        const remoteChanged = !lock || lock.sha !== sha;
+        if (localChanged && remoteChanged) { ghShowConflict(); return; } // beide geändert → fragen
+        if (localChanged) return ghKeepLocal('Neuere Daten aus dem Browser hochgeladen');
+        await ghApplyRemote(file, sha);
+        return showToast('Daten von GitHub geladen', 'success');
+    }
+    // 4. Browser noch nie verbunden, beide haben echte, unterschiedliche Daten → fragen
+    ghPending = { file, sha };
+    ghShowChoice(remote);
+}
+
+function ghTeamInfo(d) {
+    const emps = d.employees || [];
+    const when = d.savedAt ? new Date(d.savedAt).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'unbekannt';
+    const names = emps.slice(0, 4).map(e => e.name).join(', ') + (emps.length > 4 ? ' …' : '');
+    return `${emps.length} Mitarbeiter (${names}) – zuletzt geändert ${when}`;
+}
+
+function ghShowChoice(remote) {
+    clearTimeout(ghTimer);
+    ghState = 'conflict';
+    renderGitHubStatus();
+    document.getElementById('ghChoiceLocal').textContent = ghTeamInfo(data);
+    document.getElementById('ghChoiceRemote').textContent = ghTeamInfo(remote);
+    openModal('ghChoiceModal');
+}
+
+// Browser-Daten behalten → GitHub wird überschrieben
+async function ghChoiceKeepLocal() {
+    closeModal('ghChoiceModal');
+    if (!ghPending) return;
+    ghSha = ghPending.sha; ghPending = null;
+    await ghKeepLocal('Dein Team aus dem Browser wurde auf GitHub gespeichert');
+}
+
+// GitHub-Daten laden → Browser-Daten werden ersetzt (Kopie bleibt im Browser)
+async function ghChoiceLoadRemote() {
+    closeModal('ghChoiceModal');
+    if (!ghPending) return;
+    const { file, sha } = ghPending; ghPending = null;
+    try { localStorage.setItem(STORAGE_KEY + '_vor_github', JSON.stringify(data)); } catch (e) {}
+    await ghApplyRemote(file, sha);
+    showToast('Daten von GitHub geladen', 'success');
 }
 
 // ---------- Änderungen von einem anderen Gerät ----------
@@ -266,6 +377,10 @@ async function ghCheckRemote() {
         const { file, sha } = await ghFetchFile();
         if (!file || sha === ghSha) return;
         if (ghHasUnsyncedChanges()) { ghShowConflict(); return; }
+        if (await ghRemoteIsExample(file) && !isExampleTeam(data.employees)) {
+            // Auf GitHub nur Beispiel/leer → eigenes Team bleibt und wird gespeichert
+            ghSha = sha; await ghUpload(); return;
+        }
         await ghApplyRemote(file, sha);
         showToast('Neue Daten vom anderen Gerät geladen', 'success');
     } catch (err) { /* still – beim nächsten Speichern wird erneut geprüft */ }
@@ -329,22 +444,13 @@ async function unlockGitHub() {
             try {
                 if ((await decryptText(key, file.check)) !== CRYPTO_CHECK_TEXT) throw new Error();
             } catch (e) { showToast('Falsches Passwort!', 'error'); return; }
+            const lock = ghReadLock();
             ghKey = key; ghSalt = file.salt; ghSha = sha;
             const remote = await ghReadFile(file);
             closeModal('ghUnlockModal');
             unlockScreen();
             lastActivity = Date.now();
-            // Browser-Daten gelten nur als „neuer“, wenn sie schon einmal mit diesem
-            // Repository verbunden waren – sonst würden z. B. Beispieldaten die echten überschreiben.
-            const linked = data.ghLinked === ghRepoId();
-            if (!linked || (remote.savedAt || 0) >= (data.savedAt || 0)) {
-                await ghApplyRemote(file, sha);
-                showToast('Daten von GitHub geladen', 'success');
-            } else {
-                // Im Browser gibt es neuere Änderungen → hochladen
-                await ghUpload();
-                showToast('Neuere Daten aus dem Browser hochgeladen', 'success');
-            }
+            await ghDecideOnUnlock(file, sha, remote, lock);
         }
     } catch (err) {
         // Kein Internet: Passwort mit dem gespeicherten Prüfwert prüfen und offline weiterarbeiten
@@ -446,14 +552,17 @@ async function ghRememberLock() {
     if (!ghKey || !ghSalt) return;
     try {
         localStorage.setItem(GH_LOCK_KEY, JSON.stringify({
-            salt: ghSalt, iterations: CRYPTO_ITERATIONS, check: await encryptText(ghKey, CRYPTO_CHECK_TEXT), sha: ghSha
+            salt: ghSalt, iterations: CRYPTO_ITERATIONS, check: await encryptText(ghKey, CRYPTO_CHECK_TEXT), sha: ghSha, syncedAt: ghSyncedAt
         }));
     } catch (e) {}
 }
 
+function ghReadLock() {
+    try { return JSON.parse(localStorage.getItem(GH_LOCK_KEY)) || null; } catch (e) { return null; }
+}
+
 async function ghUnlockOffline(pw) {
-    let lock = null;
-    try { lock = JSON.parse(localStorage.getItem(GH_LOCK_KEY)); } catch (e) {}
+    const lock = ghReadLock();
     if (!lock) return false;
     const key = await deriveKey(pw, lock.salt, lock.iterations || CRYPTO_ITERATIONS);
     try { if ((await decryptText(key, lock.check)) !== CRYPTO_CHECK_TEXT) return 'wrong'; } catch (e) { return 'wrong'; }
@@ -497,7 +606,9 @@ function renderGitHubStatus() {
         const icon = ghState === 'syncing' ? '⏳' : ghState === 'error' ? '⚠️' : '☁️';
         const text = ghState === 'syncing' ? 'Speichere…' : ghState === 'error' ? 'Fehler' : `✓${time ? ' · ' + time : ''}`;
         barHtml = ghState === 'conflict'
-            ? `<button class="df-warn" onclick="openModal('ghConflictModal')">⚠️ Anderes Gerät hat geändert</button>`
+            ? (ghPending
+                ? `<button class="df-warn" onclick="openModal('ghChoiceModal')">⚠️ Welche Daten sollen gelten?</button>`
+                : `<button class="df-warn" onclick="openModal('ghConflictModal')">⚠️ Anderes Gerät hat geändert</button>`)
             : ghState === 'error'
             ? `<button class="df-warn" onclick="ghUpload()">⚠️ GitHub: erneut speichern</button>`
             : `<span class="df-ok">${icon} GitHub ${text}</span>`;
