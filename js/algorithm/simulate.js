@@ -183,11 +183,14 @@ function simulate() {
     // ========== PHASE 6: TAGSCHICHTEN ==========
     for (let d = 1; d <= days; d++) {
         const isWE = isWEorHoliday(d, holidays);
-        const shifts = isWE ? ['WE_Tag'] : ['Frueh', 'Frueh2', 'Spaet'];
+        // Knapper Tag: zuerst Früh, Spät und eine noch offene Nacht besetzen –
+        // die 2. Person im Frühdienst kommt zuletzt (bleibt bei Personalmangel offen)
+        const shifts = isWE ? ['WE_Tag', 'WE_Nacht'] : ['Frueh', 'Spaet', 'Nacht', 'Frueh2'];
         
         for (const shift of shifts) {
             if (plan[`${d}_${shift}`]) continue;
-            let cands = active.filter(e => canWork(e.id, d, shift, plan, mustAZV, canSpaetOrAZV, holidays));
+            const night = shift === 'Nacht' || shift === 'WE_Nacht';
+            let cands = active.filter(e => (!night || stats[e.id].night < nl[e.id].max) && canWork(e.id, d, shift, plan, mustAZV, canSpaetOrAZV, holidays));
             
             // Mindestens ein Facharzt im Frühdienst
             const fruehHasFA = EARLY_SHIFTS.some(sl => active.find(x => x.id === plan[`${d}_${sl}`])?.role === 'FA');
@@ -215,6 +218,7 @@ function simulate() {
                 return r + (Math.random() - 0.5) * 0.1;
             });
             assignShift(plan, stats, cands[0].id, d, shift, holidays);
+            if (night) markRecovery(cands[0].id, d, days, mustAZV, canSpaetOrAZV);
         }
     }
     
@@ -248,6 +252,36 @@ function simulate() {
         }
     }
     
+    // ========== PHASE 9: KNAPPER TAG → 2. PERSON AUS DEM FRÜHDIENST ABZIEHEN ==========
+    // Bleibt Mo–Fr Früh, Spät oder Nacht offen, während Früh mit 2 Personen besetzt ist,
+    // übernimmt eine der beiden den offenen Dienst (wenn alle Regeln es erlauben).
+    // Im Frühdienst bleibt dabei möglichst der Facharzt.
+    for (let d = 1; d <= days; d++) {
+        if (isWEorHoliday(d, holidays)) continue;
+        for (const s of ['Frueh', 'Spaet', 'Nacht']) {
+            if (plan[`${d}_${s}`] || !plan[`${d}_Frueh2`]) continue;
+            if (s === 'Frueh') { plan[`${d}_Frueh`] = plan[`${d}_Frueh2`]; delete plan[`${d}_Frueh2`]; continue; }
+            const p1 = plan[`${d}_Frueh`], p2 = plan[`${d}_Frueh2`];
+            const role = id => active.find(x => x.id === id)?.role;
+            const faInEarly = role(p1) === 'FA' || role(p2) === 'FA';
+            // Kandidaten: wer geht, wer bleibt (bevorzugt geht die 2. Person)
+            for (const [go, stay] of [[p2, p1], [p1, p2]]) {
+                if (faInEarly && role(stay) !== 'FA') continue;
+                if (s === 'Nacht' && stats[go].night >= nl[go].max) continue;
+                // vorläufig aus dem Frühdienst nehmen
+                delete plan[`${d}_Frueh`]; delete plan[`${d}_Frueh2`];
+                const si = SHIFT_TYPES.Frueh2; stats[go].actual -= si.hours; stats[go].early--;
+                if (canWork(go, d, s, plan, mustAZV, canSpaetOrAZV, holidays)) {
+                    plan[`${d}_Frueh`] = stay;
+                    assignShift(plan, stats, go, d, s, holidays);
+                    if (s === 'Nacht') markRecovery(go, d, days, mustAZV, canSpaetOrAZV);
+                    break;
+                }
+                plan[`${d}_Frueh`] = p1; plan[`${d}_Frueh2`] = p2; stats[go].actual += si.hours; stats[go].early++;
+            }
+        }
+    }
+
     // ========== SCORE & OPTIMIERUNG (Zickzack-Vermeidung) ==========
     let score = 0;
     for (let d = 1; d <= days; d++) {

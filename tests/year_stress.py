@@ -108,7 +108,10 @@ window.__checkExtra = function(mk) {
     const gapsToday = (we ? REQUIRED_WEEKEND : REQUIRED_WEEKDAY).filter(s => !P[`${d}_${s}`]).length;
     if (avail < need) { deficit += need - avail; gapOnTightDay += gapsToday; }
   }
-  const v = [], stat = { deficit, gapOnTightDay, gapsBy, wishShift: 0, wishShiftOk: 0, vacWE: 0, vacWEworked: 0, perEmp: {} };
+  // Spät/Nacht offen, obwohl Früh mit 2 Personen besetzt (sollte nur vorkommen, wenn Regeln es verhindern)
+  let pullMissed = 0;
+  for (let d = 1; d <= days; d++) if (!wk(d) && P[`${d}_Frueh2`] && (!P[`${d}_Spaet`] || !P[`${d}_Nacht`])) pullMissed++;
+  const v = [], stat = { pullMissed, deficit, gapOnTightDay, gapsBy, wishShift: 0, wishShiftOk: 0, vacWE: 0, vacWEworked: 0, perEmp: {} };
   const [ny, nm] = addMonths(mk, 1).split('-').map(Number);
   for (const e of emps) {
     const pe = stat.perEmp[e.name] = { nights: 0, we: 0, hol: 0, early: 0, late: 0, xmas: 0 };
@@ -135,6 +138,7 @@ window.__checkExtra = function(mk) {
         if (m === 1 && d === 1 && x !== 'RTH') pe.xmas++;
       }
     }
+    if (pe.nights > MAX_NIGHTS_PER_MONTH) v.push(`NAECHTE ${e.name} ${pe.nights} Nächte im ${m}.`);
     // Wochenende direkt vor/nach einem Urlaubsblock (Sa/So angrenzend an Urlaub Mo bzw. Fr)
     for (let d = 1; d <= days; d++) {
       const dt = new Date(y, m-1, d); if (dt.getDay() !== 6) continue;     // Samstag
@@ -177,6 +181,7 @@ with sync_playwright() as p:
         allv += [f"{mk}: {s}" for s in vs]
         tot["gaps"] += r["gaps"]; tot["faMiss"] += r["faMiss"]
         for g, c in x["stat"]["gapsBy"].items(): tot.setdefault("gapsBy", {}).setdefault(g, 0); tot["gapsBy"][g] += c
+        tot["pull"] = tot.get("pull", 0) + x["stat"]["pullMissed"]
         tot["deficit"] = tot.get("deficit", 0) + x["stat"]["deficit"]; tot["tight"] = tot.get("tight", 0) + x["stat"]["gapOnTightDay"]
         for kk in ("wishShift", "wishShiftOk", "vacWE", "vacWEworked"): tot[kk] += x["stat"][kk]
         for n, s in x["stat"]["perEmp"].items():
@@ -196,6 +201,7 @@ with sync_playwright() as p:
     print(f"Lücken gesamt {tot['gaps']}, FA fehlt gesamt {tot['faMiss']}, Zeit {round(time.time()-t0)} s")
     for s in allv[:40]: print("  ⚠️", s)
     check("Keine Regelverstöße", not allv, f"{len(allv)} Verstöße")
+    print(f"(Info) Tage mit offenem Spät/Nacht trotz 2 Personen im Früh: {tot.get('pull')}")
     print(f"(Info) offene Dienste {tot['gaps']}, davon an knappen Tagen {tot.get('tight')}; Früh ohne FA {tot['faMiss']}")
     check("Keine JS-Fehler", not errs, str(errs[:2]))
 finish()

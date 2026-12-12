@@ -5,7 +5,7 @@
 //   höchstens ±25 % des Monats-Solls, damit es keine Sprünge gibt.
 // - Nächte und Wochenenden werden über die letzten 6 Monate betrachtet
 //   (pro Vollzeitstelle), damit nicht immer dieselben mehr bekommen.
-// - Nacht-Grenzen richten sich nach dem Stellenanteil.
+// - Höchstens MAX_NIGHTS_PER_MONTH (5) Nächte für alle; Mindestzahl nach Stellenanteil.
 
 const BALANCE_MAX_SHARE = 0.25;   // max. Anteil des Solls, der pro Monat ausgeglichen wird
 const FAIRNESS_MONTHS = 6;
@@ -19,7 +19,7 @@ function isSpecialDay(y, m, d, holidays) {
 
 function nightLimits(percent) {
     const p = percent / 100;
-    return { max: Math.max(2, Math.round(5 * p)), min: p >= 0.6 ? 2 : 1 };
+    return { max: MAX_NIGHTS_PER_MONTH, min: p >= 0.6 ? 2 : 1 };
 }
 
 // Überstunden-Übertrag am Monatsanfang (aus profile.js), begrenzt
