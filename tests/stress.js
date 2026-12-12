@@ -69,9 +69,9 @@ window.__checkPlan = function(mk) {
   return { violations: v, gaps, faMiss, maxNightRun, maxWorkRun, minDiff: Math.min(...diffs), maxDiff: Math.max(...diffs) };
 };
 
-window.__generateSync = function() {
+window.__generateSync = function(n = 150) {
   let best = null;
-  for (let i = 0; i < 150; i++) { const r = simulate(); if (r && (!best || r.score < best.score)) best = r; }
+  for (let i = 0; i < n; i++) { const r = simulate(); if (r && (!best || r.score < best.score)) best = r; }
   if (best) { data.currentPlan = best.plan; data.currentStats = best.stats; saveData(); }
   return !!best;
 };

@@ -6,6 +6,7 @@ function simulate() {
     const stats = {};
     const active = monthEmployees().filter(e => e.percent > 0);
     if (active.length === 0) return null;
+    _vwCache = new Map();   // Wünsche können sich seit dem letzten Lauf geändert haben
     
     // Statistik initialisieren
     for (const e of active) {
@@ -78,7 +79,7 @@ function simulate() {
             const dk = `${data.currentYear}-${data.currentMonth}-${d}`;
             const wish = data.wishes[dk]?.[e.id];
             if (isOffWish(wish) || wish === 'FREI') continue;
-            if (plan[`${d}_AZV_${e.id}`]) continue;
+            if (hasAnyAssignment(plan, e.id, d)) continue;   // z. B. RTH an einem Dauerregel-freien Tag
             
             const rules = rulesFor(e.id, wd);
             if (rules.length > 0) {
@@ -149,7 +150,12 @@ function simulate() {
                 if (canDo >= 2 || (canDo === 1 && !bestEmp)) {
                     const needsMore = stats[e.id].night < nl[e.id].min;
                     const histN = hist[e.id]?.nightsPerMonth ?? 0;
-                    const score = (needsMore ? -1000 : 0) - canDo * 100 + stats[e.id].night * 50 + histN * 30 + Math.random() * 10;
+                    // Wochenend-/Feiertagsnächte gleichmäßig verteilen (pro Vollzeitstelle, inkl. Historie)
+                    const fte = Math.max(0.1, e.percent / 100);
+                    const d0 = seq.days[i];
+                    const weLoad = seq.isWE ? (stats[e.id].weekend / fte + (hist[e.id]?.weekendsPerMonth ?? 0) / fte) * 60 : 0;
+                    const holLoad = isSpecialDay(data.currentYear, data.currentMonth, d0, holidays) ? ((hist[e.id]?.holidays || 0) + (stats[e.id].hol || 0)) / fte * 300 : 0;
+                    const score = (needsMore ? -1000 : 0) - canDo * 100 + stats[e.id].night * 50 + histN * 30 + weLoad + holLoad + Math.random() * 10;
                     if (canDo > bestSize || (canDo === bestSize && score < bestScore)) {
                         bestEmp = e; bestSize = canDo; bestScore = score;
                     }
@@ -199,7 +205,13 @@ function simulate() {
                     if (aNeed !== bNeed) return bNeed - aNeed;
                 }
                 let r = (sa.actual / (sa.aim || 1)) - (sb.actual / (sb.aim || 1));
-                if (shift === 'WE_Tag') r += ((hist[a.id]?.weekendsPerMonth ?? 0) - (hist[b.id]?.weekendsPerMonth ?? 0)) * 0.05;
+                if (shift === 'WE_Tag') {
+                    const fa = Math.max(0.1, a.percent / 100), fb = Math.max(0.1, b.percent / 100);
+                    r += ((hist[a.id]?.weekendsPerMonth ?? 0) / fa - (hist[b.id]?.weekendsPerMonth ?? 0) / fb) * 0.05;
+                    r += (sa.weekend / fa - sb.weekend / fb) * 0.08;
+                    if (isSpecialDay(data.currentYear, data.currentMonth, d, holidays))
+                        r += (((hist[a.id]?.holidays || 0) + (sa.hol || 0)) / fa - ((hist[b.id]?.holidays || 0) + (sb.hol || 0)) / fb) * 0.3;
+                }
                 return r + (Math.random() - 0.5) * 0.1;
             });
             assignShift(plan, stats, cands[0].id, d, shift, holidays);

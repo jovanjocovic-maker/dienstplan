@@ -9,6 +9,41 @@ function hasAnyAssignment(plan, emp, d) {
     return false;
 }
 
+// ---------- Wochenende/Feiertage neben Urlaub ----------
+// Ein Block aus Wochenende/Feiertagen ist frei, wenn der Arbeitstag direkt davor oder direkt
+// danach Urlaub ist (Urlaub Mo–Fr → beide Wochenenden; kürzerer Urlaub → das angrenzende).
+// Ist der Urlaub danach (ab Montag), darf am letzten Arbeitstag davor nur Frühdienst sein.
+// Gilt nur für den Algorithmus; von Hand darf man es ändern. Auch über Monatsgrenzen.
+let _vwCache = new Map();
+function _vwDate(dt, n) { const r = new Date(dt); r.setDate(r.getDate() + n); return r; }
+const _vwHol = new Map();
+function _vwOff(dt) {
+    const y = dt.getFullYear();
+    if (!_vwHol.has(y)) _vwHol.set(y, getHolidays(y));
+    const iso = `${y}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+    return dt.getDay() === 0 || dt.getDay() === 6 || _vwHol.get(y).has(iso);
+}
+function _vwWish(dt, emp) { return data.wishes[`${dt.getFullYear()}-${dt.getMonth() + 1}-${dt.getDate()}`]?.[emp] || ''; }
+// 'frei' | 'nurFrueh' | ''
+function vacationWeekendRule(emp, d, y = data.currentYear, m = data.currentMonth) {
+    const key = `${emp}|${y}-${m}-${d}`;
+    if (_vwCache.has(key)) return _vwCache.get(key);
+    const dt = new Date(y, m - 1, d);
+    let res = '';
+    if (_vwOff(dt)) {
+        let s = dt, e = dt;
+        while (_vwOff(_vwDate(s, -1))) s = _vwDate(s, -1);
+        while (_vwOff(_vwDate(e, 1))) e = _vwDate(e, 1);
+        if (_vwWish(_vwDate(s, -1), emp) === 'Urlaub' || _vwWish(_vwDate(e, 1), emp) === 'Urlaub') res = 'frei';
+    } else if (_vwOff(_vwDate(dt, 1)) && _vwWish(dt, emp) !== 'Urlaub') {
+        let e = _vwDate(dt, 1);
+        while (_vwOff(_vwDate(e, 1))) e = _vwDate(e, 1);
+        if (_vwWish(_vwDate(e, 1), emp) === 'Urlaub') res = 'nurFrueh';
+    }
+    _vwCache.set(key, res);
+    return res;
+}
+
 // ---------- Übergang vom Vormonat ----------
 // Letzte Tage des Vormonatsplans: Nachtdienst am letzten bzw. vorletzten Tag
 // und Spätdienst am letzten Tag wirken in den neuen Monat hinein.
@@ -88,6 +123,10 @@ function canWork(emp, d, shift, plan, mustAZV, canSpaetOrAZV, holidays) {
     const wish = data.wishes[dk]?.[emp] || '';
     
     if (isOffWish(wish) || wish === 'FREI') return false;
+    // Wochenende neben Urlaub frei, Arbeitstag davor nur Früh
+    const vw = vacationWeekendRule(emp, d);
+    if (vw === 'frei') return false;
+    if (vw === 'nurFrueh' && shift !== 'Frueh' && shift !== 'Frueh2') return false;
     // NEF am nächsten Tag (beginnt heute 16:00): Mo–Fr nur Frühdienst, WE/Feiertag gar nichts
     const dLast = getDaysInMonth(data.currentYear, data.currentMonth);
     let nefNext;
@@ -148,6 +187,7 @@ function assignShift(plan, stats, emp, d, shift, holidays) {
     if (si.type === 'S') stats[emp].late++;
     if (si.type === 'N') stats[emp].night++;
     if (si.isWeekend || isWEorHoliday(d, holidays)) stats[emp].weekend++;
+    if (isSpecialDay(data.currentYear, data.currentMonth, d, holidays)) stats[emp].hol = (stats[emp].hol || 0) + 1;
 }
 
 function buildNightSequences(days, holidays, plan) {

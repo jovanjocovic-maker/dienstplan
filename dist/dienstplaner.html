@@ -352,6 +352,7 @@ body.app-locked header, body.app-locked main, body.app-locked nav, body.app-lock
             <div class="card">
                 <div class="card-title">📝 Wunsch eintragen</div>
                 <div id="wishLockInfo"></div>
+                <div id="wishWarnings"></div>
                 <div class="form-row">
                     <div class="form-group"><label class="form-label">Mitarbeiter</label><select class="form-select" id="wishEmp"></select></div>
                     <div class="form-group"><label class="form-label">Wunschtyp</label><select class="form-select" id="wishType">
@@ -2333,6 +2334,7 @@ function renderWishes() {
     if (locked) selectedWishDays.clear();
     renderWishCalendar();
     renderWishList();
+    renderWishWarnings();
     if (typeof spRenderPreview === 'function' && !spImportPreview) spRenderPreview();
 }
 
@@ -2426,6 +2428,60 @@ function addWishRange() {
     }
     saveData(); renderWishes();
     showToast(`${n} Tage gespeichert (${label(type)})` + (skippedLocked ? ` · ${skippedLocked} Tage in abgeschlossenen Monaten übersprungen` : ''), n ? 'success' : 'error');
+}
+
+// ---------- Hinweise vor dem Generieren ----------
+// 1. Knappe Tage: zu wenige Personen verfügbar (Mo–Fr: 4 Dienste + 1 Person frei nach der Nacht;
+//    WE/Feiertag: 2 Dienste + 1). Dort bleibt wahrscheinlich ein Dienst offen.
+//    Kein Facharzt verfügbar (Mo–Fr) → Frühdienst ohne Facharzt.
+// 2. Widersprüchliche Wünsche: Dienst-Wunsch am Vortag eines NEF, Dienst-Wunsch am freien
+//    Wochenende neben Urlaub, Dienst-Wunsch an einem Dauerregel-freien Tag.
+function wishWarnings(y = data.currentYear, m = data.currentMonth) {
+    const mk = monthKey(y, m);
+    const days = getDaysInMonth(y, m);
+    const H = getHolidays(y);
+    const emps = monthEmployees(mk).filter(e => e.percent > 0);
+    const W = (yy, mm, d, id) => data.wishes[`${yy}-${mm}-${d}`]?.[id] || '';
+    const [ny, nm] = addMonths(mk, 1).split('-').map(Number);
+    _vwCache = new Map();
+    const tight = [], conflicts = [];
+    const SHIFT_WISH = ['Frueh', 'Spaet', 'Nacht', 'RTH'];
+    for (let d = 1; d <= days; d++) {
+        const dt = new Date(y, m - 1, d);
+        const iso = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        const we = dt.getDay() === 0 || dt.getDay() === 6 || H.has(iso);
+        const wd = (dt.getDay() + 6) % 7;
+        const ruleFree = e => !we && rulesFor(e.id, wd, mk).some(r => { const a = ruleAllowed(r); return a.length === 1 && a[0] === 'FREI'; });
+        const avail = emps.filter(e => {
+            const w = W(y, m, d, e.id);
+            if (isOffWish(w) || w === 'FREI' || w === 'RTH') return false;
+            if (ruleFree(e)) return false;
+            return vacationWeekendRule(e.id, d, y, m) !== 'frei';
+        });
+        const need = we ? 3 : 5;
+        if (avail.length < need) tight.push(`${d}.${m}.: nur ${avail.length} von ${emps.length} verfügbar`);
+        else if (!we && !avail.some(e => e.role === 'FA')) tight.push(`${d}.${m}.: kein Facharzt verfügbar`);
+        for (const e of emps) {
+            const w = W(y, m, d, e.id);
+            if (!SHIFT_WISH.includes(w)) continue;
+            const next = d < days ? W(y, m, d + 1, e.id) : W(ny, nm, 1, e.id);
+            if (next === 'NEF' && (we || w !== 'Frueh')) conflicts.push(`${nameOf(e.id)} ${d}.${m}.: ${label(w)} am Tag vor NEF`);
+            if (w !== 'RTH' && vacationWeekendRule(e.id, d, y, m) === 'frei') conflicts.push(`${nameOf(e.id)} ${d}.${m}.: ${label(w)} am freien Wochenende neben Urlaub`);
+            if (w !== 'RTH' && ruleFree(e)) conflicts.push(`${nameOf(e.id)} ${d}.${m}.: ${label(w)} an einem Dauerregel-freien Tag`);
+        }
+    }
+    return { tight, conflicts };
+}
+
+function renderWishWarnings() {
+    const box = document.getElementById('wishWarnings');
+    if (!box) return;
+    let w;
+    try { w = wishWarnings(); } catch (err) { box.innerHTML = ''; return; }
+    let html = '';
+    if (w.tight.length) html += `<div class="info-box" style="color:#92400e">⚠️ <b>Knappe Tage</b> – hier bleibt wahrscheinlich ein Dienst offen:<br>${w.tight.map(esc).join('<br>')}</div>`;
+    if (w.conflicts.length) html += `<div class="info-box" style="color:#92400e">⚠️ <b>Widersprüchliche Wünsche</b> – bitte prüfen (Schichtwunsch wird nicht erfüllt, RTH bleibt stehen):<br>${w.conflicts.map(esc).join('<br>')}</div>`;
+    box.innerHTML = html;
 }
 </script>
     <script>
@@ -2642,6 +2698,13 @@ function runGeneratePlan(target = { y: data.currentYear, m: data.currentMonth })
 
 const BALANCE_MAX_SHARE = 0.25;   // max. Anteil des Solls, der pro Monat ausgeglichen wird
 const FAIRNESS_MONTHS = 6;
+// Feiertagsdienste (inkl. 24.12. und 31.12.) über 12 Monate – damit Weihnachten/Silvester
+// nicht jedes Jahr dieselben trifft
+const HOLIDAY_FAIRNESS_MONTHS = 12;
+function isSpecialDay(y, m, d, holidays) {
+    const iso = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    return holidays.has(iso) || (m === 12 && (d === 24 || d === 31));
+}
 
 function nightLimits(percent) {
     const p = percent / 100;
@@ -2671,7 +2734,7 @@ function historyLoad(mk = monthKey()) {
     const key = `${mk}|${Object.keys(data.plans || {}).sort().join(',')}|${data.savedAt || 0}`;
     if (_historyCache.key === key) return _historyCache.value;
     const out = {};
-    for (const e of data.employees) out[e.id] = { nights: 0, weekends: 0, months: 0 };
+    for (const e of data.employees) out[e.id] = { nights: 0, weekends: 0, months: 0, holidays: 0 };
     for (let i = 1; i <= FAIRNESS_MONTHS; i++) {
         const pm = addMonths(mk, -i);
         const plan = data.plans && data.plans[pm] && data.plans[pm].plan;
@@ -2685,6 +2748,18 @@ function historyLoad(mk = monthKey()) {
             if (shift === 'WE_Tag' || shift === 'WE_Nacht') out[v].weekends++;
         }
         for (const e of data.employees) if (isActiveInMonth(e, pm) || counted.has(e.id)) out[e.id].months++;
+    }
+    for (let i = 1; i <= HOLIDAY_FAIRNESS_MONTHS; i++) {
+        const pm = addMonths(mk, -i);
+        const plan = data.plans && data.plans[pm] && data.plans[pm].plan;
+        if (!plan) continue;
+        const [py, pmm] = pm.split('-').map(Number);
+        const H = getHolidays(py);
+        for (const [k, v] of Object.entries(plan)) {
+            if (typeof v !== 'string' || !out[v]) continue;
+            const d = parseInt(k), shift = k.slice(k.indexOf('_') + 1);
+            if (SHIFT_TYPES[shift] && isSpecialDay(py, pmm, d, H)) out[v].holidays++;
+        }
     }
     for (const v of Object.values(out)) {
         v.nightsPerMonth = v.months ? v.nights / v.months : null;
@@ -2707,8 +2782,10 @@ function fairnessPenalty(active, stats, hist) {
         const m = arr.reduce((a, b) => a + b, 0) / arr.length;
         return arr.reduce((a, b) => a + (b - m) * (b - m), 0) / arr.length;
     };
+    const hol = e => ((hist[e.id]?.holidays || 0) + (stats[e.id].hol || 0)) / Math.max(0.1, e.percent / 100);
     return variance(active.map(e => load(e, 'night', 'nights'))) * 20000
-         + variance(active.map(e => load(e, 'weekend', 'weekends'))) * 20000;
+         + variance(active.map(e => load(e, 'weekend', 'weekends'))) * 20000
+         + variance(active.map(hol)) * 100000;
 }
 </script>
     <script>
@@ -2720,6 +2797,7 @@ function simulate() {
     const stats = {};
     const active = monthEmployees().filter(e => e.percent > 0);
     if (active.length === 0) return null;
+    _vwCache = new Map();   // Wünsche können sich seit dem letzten Lauf geändert haben
     
     // Statistik initialisieren
     for (const e of active) {
@@ -2792,7 +2870,7 @@ function simulate() {
             const dk = `${data.currentYear}-${data.currentMonth}-${d}`;
             const wish = data.wishes[dk]?.[e.id];
             if (isOffWish(wish) || wish === 'FREI') continue;
-            if (plan[`${d}_AZV_${e.id}`]) continue;
+            if (hasAnyAssignment(plan, e.id, d)) continue;   // z. B. RTH an einem Dauerregel-freien Tag
             
             const rules = rulesFor(e.id, wd);
             if (rules.length > 0) {
@@ -2863,7 +2941,12 @@ function simulate() {
                 if (canDo >= 2 || (canDo === 1 && !bestEmp)) {
                     const needsMore = stats[e.id].night < nl[e.id].min;
                     const histN = hist[e.id]?.nightsPerMonth ?? 0;
-                    const score = (needsMore ? -1000 : 0) - canDo * 100 + stats[e.id].night * 50 + histN * 30 + Math.random() * 10;
+                    // Wochenend-/Feiertagsnächte gleichmäßig verteilen (pro Vollzeitstelle, inkl. Historie)
+                    const fte = Math.max(0.1, e.percent / 100);
+                    const d0 = seq.days[i];
+                    const weLoad = seq.isWE ? (stats[e.id].weekend / fte + (hist[e.id]?.weekendsPerMonth ?? 0) / fte) * 60 : 0;
+                    const holLoad = isSpecialDay(data.currentYear, data.currentMonth, d0, holidays) ? ((hist[e.id]?.holidays || 0) + (stats[e.id].hol || 0)) / fte * 300 : 0;
+                    const score = (needsMore ? -1000 : 0) - canDo * 100 + stats[e.id].night * 50 + histN * 30 + weLoad + holLoad + Math.random() * 10;
                     if (canDo > bestSize || (canDo === bestSize && score < bestScore)) {
                         bestEmp = e; bestSize = canDo; bestScore = score;
                     }
@@ -2913,7 +2996,13 @@ function simulate() {
                     if (aNeed !== bNeed) return bNeed - aNeed;
                 }
                 let r = (sa.actual / (sa.aim || 1)) - (sb.actual / (sb.aim || 1));
-                if (shift === 'WE_Tag') r += ((hist[a.id]?.weekendsPerMonth ?? 0) - (hist[b.id]?.weekendsPerMonth ?? 0)) * 0.05;
+                if (shift === 'WE_Tag') {
+                    const fa = Math.max(0.1, a.percent / 100), fb = Math.max(0.1, b.percent / 100);
+                    r += ((hist[a.id]?.weekendsPerMonth ?? 0) / fa - (hist[b.id]?.weekendsPerMonth ?? 0) / fb) * 0.05;
+                    r += (sa.weekend / fa - sb.weekend / fb) * 0.08;
+                    if (isSpecialDay(data.currentYear, data.currentMonth, d, holidays))
+                        r += (((hist[a.id]?.holidays || 0) + (sa.hol || 0)) / fa - ((hist[b.id]?.holidays || 0) + (sb.hol || 0)) / fb) * 0.3;
+                }
                 return r + (Math.random() - 0.5) * 0.1;
             });
             assignShift(plan, stats, cands[0].id, d, shift, holidays);
@@ -3003,6 +3092,41 @@ function hasAnyAssignment(plan, emp, d) {
     return false;
 }
 
+// ---------- Wochenende/Feiertage neben Urlaub ----------
+// Ein Block aus Wochenende/Feiertagen ist frei, wenn der Arbeitstag direkt davor oder direkt
+// danach Urlaub ist (Urlaub Mo–Fr → beide Wochenenden; kürzerer Urlaub → das angrenzende).
+// Ist der Urlaub danach (ab Montag), darf am letzten Arbeitstag davor nur Frühdienst sein.
+// Gilt nur für den Algorithmus; von Hand darf man es ändern. Auch über Monatsgrenzen.
+let _vwCache = new Map();
+function _vwDate(dt, n) { const r = new Date(dt); r.setDate(r.getDate() + n); return r; }
+const _vwHol = new Map();
+function _vwOff(dt) {
+    const y = dt.getFullYear();
+    if (!_vwHol.has(y)) _vwHol.set(y, getHolidays(y));
+    const iso = `${y}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+    return dt.getDay() === 0 || dt.getDay() === 6 || _vwHol.get(y).has(iso);
+}
+function _vwWish(dt, emp) { return data.wishes[`${dt.getFullYear()}-${dt.getMonth() + 1}-${dt.getDate()}`]?.[emp] || ''; }
+// 'frei' | 'nurFrueh' | ''
+function vacationWeekendRule(emp, d, y = data.currentYear, m = data.currentMonth) {
+    const key = `${emp}|${y}-${m}-${d}`;
+    if (_vwCache.has(key)) return _vwCache.get(key);
+    const dt = new Date(y, m - 1, d);
+    let res = '';
+    if (_vwOff(dt)) {
+        let s = dt, e = dt;
+        while (_vwOff(_vwDate(s, -1))) s = _vwDate(s, -1);
+        while (_vwOff(_vwDate(e, 1))) e = _vwDate(e, 1);
+        if (_vwWish(_vwDate(s, -1), emp) === 'Urlaub' || _vwWish(_vwDate(e, 1), emp) === 'Urlaub') res = 'frei';
+    } else if (_vwOff(_vwDate(dt, 1)) && _vwWish(dt, emp) !== 'Urlaub') {
+        let e = _vwDate(dt, 1);
+        while (_vwOff(_vwDate(e, 1))) e = _vwDate(e, 1);
+        if (_vwWish(_vwDate(e, 1), emp) === 'Urlaub') res = 'nurFrueh';
+    }
+    _vwCache.set(key, res);
+    return res;
+}
+
 // ---------- Übergang vom Vormonat ----------
 // Letzte Tage des Vormonatsplans: Nachtdienst am letzten bzw. vorletzten Tag
 // und Spätdienst am letzten Tag wirken in den neuen Monat hinein.
@@ -3082,6 +3206,10 @@ function canWork(emp, d, shift, plan, mustAZV, canSpaetOrAZV, holidays) {
     const wish = data.wishes[dk]?.[emp] || '';
     
     if (isOffWish(wish) || wish === 'FREI') return false;
+    // Wochenende neben Urlaub frei, Arbeitstag davor nur Früh
+    const vw = vacationWeekendRule(emp, d);
+    if (vw === 'frei') return false;
+    if (vw === 'nurFrueh' && shift !== 'Frueh' && shift !== 'Frueh2') return false;
     // NEF am nächsten Tag (beginnt heute 16:00): Mo–Fr nur Frühdienst, WE/Feiertag gar nichts
     const dLast = getDaysInMonth(data.currentYear, data.currentMonth);
     let nefNext;
@@ -3142,6 +3270,7 @@ function assignShift(plan, stats, emp, d, shift, holidays) {
     if (si.type === 'S') stats[emp].late++;
     if (si.type === 'N') stats[emp].night++;
     if (si.isWeekend || isWEorHoliday(d, holidays)) stats[emp].weekend++;
+    if (isSpecialDay(data.currentYear, data.currentMonth, d, holidays)) stats[emp].hol = (stats[emp].hol || 0) + 1;
 }
 
 function buildNightSequences(days, holidays, plan) {

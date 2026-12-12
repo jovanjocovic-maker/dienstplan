@@ -13,6 +13,7 @@ function renderWishes() {
     if (locked) selectedWishDays.clear();
     renderWishCalendar();
     renderWishList();
+    renderWishWarnings();
     if (typeof spRenderPreview === 'function' && !spImportPreview) spRenderPreview();
 }
 
@@ -106,4 +107,58 @@ function addWishRange() {
     }
     saveData(); renderWishes();
     showToast(`${n} Tage gespeichert (${label(type)})` + (skippedLocked ? ` · ${skippedLocked} Tage in abgeschlossenen Monaten übersprungen` : ''), n ? 'success' : 'error');
+}
+
+// ---------- Hinweise vor dem Generieren ----------
+// 1. Knappe Tage: zu wenige Personen verfügbar (Mo–Fr: 4 Dienste + 1 Person frei nach der Nacht;
+//    WE/Feiertag: 2 Dienste + 1). Dort bleibt wahrscheinlich ein Dienst offen.
+//    Kein Facharzt verfügbar (Mo–Fr) → Frühdienst ohne Facharzt.
+// 2. Widersprüchliche Wünsche: Dienst-Wunsch am Vortag eines NEF, Dienst-Wunsch am freien
+//    Wochenende neben Urlaub, Dienst-Wunsch an einem Dauerregel-freien Tag.
+function wishWarnings(y = data.currentYear, m = data.currentMonth) {
+    const mk = monthKey(y, m);
+    const days = getDaysInMonth(y, m);
+    const H = getHolidays(y);
+    const emps = monthEmployees(mk).filter(e => e.percent > 0);
+    const W = (yy, mm, d, id) => data.wishes[`${yy}-${mm}-${d}`]?.[id] || '';
+    const [ny, nm] = addMonths(mk, 1).split('-').map(Number);
+    _vwCache = new Map();
+    const tight = [], conflicts = [];
+    const SHIFT_WISH = ['Frueh', 'Spaet', 'Nacht', 'RTH'];
+    for (let d = 1; d <= days; d++) {
+        const dt = new Date(y, m - 1, d);
+        const iso = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        const we = dt.getDay() === 0 || dt.getDay() === 6 || H.has(iso);
+        const wd = (dt.getDay() + 6) % 7;
+        const ruleFree = e => !we && rulesFor(e.id, wd, mk).some(r => { const a = ruleAllowed(r); return a.length === 1 && a[0] === 'FREI'; });
+        const avail = emps.filter(e => {
+            const w = W(y, m, d, e.id);
+            if (isOffWish(w) || w === 'FREI' || w === 'RTH') return false;
+            if (ruleFree(e)) return false;
+            return vacationWeekendRule(e.id, d, y, m) !== 'frei';
+        });
+        const need = we ? 3 : 5;
+        if (avail.length < need) tight.push(`${d}.${m}.: nur ${avail.length} von ${emps.length} verfügbar`);
+        else if (!we && !avail.some(e => e.role === 'FA')) tight.push(`${d}.${m}.: kein Facharzt verfügbar`);
+        for (const e of emps) {
+            const w = W(y, m, d, e.id);
+            if (!SHIFT_WISH.includes(w)) continue;
+            const next = d < days ? W(y, m, d + 1, e.id) : W(ny, nm, 1, e.id);
+            if (next === 'NEF' && (we || w !== 'Frueh')) conflicts.push(`${nameOf(e.id)} ${d}.${m}.: ${label(w)} am Tag vor NEF`);
+            if (w !== 'RTH' && vacationWeekendRule(e.id, d, y, m) === 'frei') conflicts.push(`${nameOf(e.id)} ${d}.${m}.: ${label(w)} am freien Wochenende neben Urlaub`);
+            if (w !== 'RTH' && ruleFree(e)) conflicts.push(`${nameOf(e.id)} ${d}.${m}.: ${label(w)} an einem Dauerregel-freien Tag`);
+        }
+    }
+    return { tight, conflicts };
+}
+
+function renderWishWarnings() {
+    const box = document.getElementById('wishWarnings');
+    if (!box) return;
+    let w;
+    try { w = wishWarnings(); } catch (err) { box.innerHTML = ''; return; }
+    let html = '';
+    if (w.tight.length) html += `<div class="info-box" style="color:#92400e">⚠️ <b>Knappe Tage</b> – hier bleibt wahrscheinlich ein Dienst offen:<br>${w.tight.map(esc).join('<br>')}</div>`;
+    if (w.conflicts.length) html += `<div class="info-box" style="color:#92400e">⚠️ <b>Widersprüchliche Wünsche</b> – bitte prüfen (Schichtwunsch wird nicht erfüllt, RTH bleibt stehen):<br>${w.conflicts.map(esc).join('<br>')}</div>`;
+    box.innerHTML = html;
 }

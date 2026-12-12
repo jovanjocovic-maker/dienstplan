@@ -9,6 +9,13 @@
 
 const BALANCE_MAX_SHARE = 0.25;   // max. Anteil des Solls, der pro Monat ausgeglichen wird
 const FAIRNESS_MONTHS = 6;
+// Feiertagsdienste (inkl. 24.12. und 31.12.) über 12 Monate – damit Weihnachten/Silvester
+// nicht jedes Jahr dieselben trifft
+const HOLIDAY_FAIRNESS_MONTHS = 12;
+function isSpecialDay(y, m, d, holidays) {
+    const iso = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    return holidays.has(iso) || (m === 12 && (d === 24 || d === 31));
+}
 
 function nightLimits(percent) {
     const p = percent / 100;
@@ -38,7 +45,7 @@ function historyLoad(mk = monthKey()) {
     const key = `${mk}|${Object.keys(data.plans || {}).sort().join(',')}|${data.savedAt || 0}`;
     if (_historyCache.key === key) return _historyCache.value;
     const out = {};
-    for (const e of data.employees) out[e.id] = { nights: 0, weekends: 0, months: 0 };
+    for (const e of data.employees) out[e.id] = { nights: 0, weekends: 0, months: 0, holidays: 0 };
     for (let i = 1; i <= FAIRNESS_MONTHS; i++) {
         const pm = addMonths(mk, -i);
         const plan = data.plans && data.plans[pm] && data.plans[pm].plan;
@@ -52,6 +59,18 @@ function historyLoad(mk = monthKey()) {
             if (shift === 'WE_Tag' || shift === 'WE_Nacht') out[v].weekends++;
         }
         for (const e of data.employees) if (isActiveInMonth(e, pm) || counted.has(e.id)) out[e.id].months++;
+    }
+    for (let i = 1; i <= HOLIDAY_FAIRNESS_MONTHS; i++) {
+        const pm = addMonths(mk, -i);
+        const plan = data.plans && data.plans[pm] && data.plans[pm].plan;
+        if (!plan) continue;
+        const [py, pmm] = pm.split('-').map(Number);
+        const H = getHolidays(py);
+        for (const [k, v] of Object.entries(plan)) {
+            if (typeof v !== 'string' || !out[v]) continue;
+            const d = parseInt(k), shift = k.slice(k.indexOf('_') + 1);
+            if (SHIFT_TYPES[shift] && isSpecialDay(py, pmm, d, H)) out[v].holidays++;
+        }
     }
     for (const v of Object.values(out)) {
         v.nightsPerMonth = v.months ? v.nights / v.months : null;
@@ -74,6 +93,8 @@ function fairnessPenalty(active, stats, hist) {
         const m = arr.reduce((a, b) => a + b, 0) / arr.length;
         return arr.reduce((a, b) => a + (b - m) * (b - m), 0) / arr.length;
     };
+    const hol = e => ((hist[e.id]?.holidays || 0) + (stats[e.id].hol || 0)) / Math.max(0.1, e.percent / 100);
     return variance(active.map(e => load(e, 'night', 'nights'))) * 20000
-         + variance(active.map(e => load(e, 'weekend', 'weekends'))) * 20000;
+         + variance(active.map(e => load(e, 'weekend', 'weekends'))) * 20000
+         + variance(active.map(hol)) * 100000;
 }
