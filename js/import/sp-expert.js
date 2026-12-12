@@ -13,7 +13,12 @@
 
 // Welche SP-Expert-Kürzel als welcher Wunsch übernommen werden (weitere folgen)
 const SP_CODE_MAP = {
-    'U': 'Urlaub', 'ZU': 'ZU', 'K': 'K', 'WB': 'WB', 'RRTH': 'RRTH'
+    'U': 'Urlaub', 'ZU': 'ZU', 'K': 'K', 'WB': 'WB', 'RRTH': 'RRTH',
+    // IMC-Schichten als Schichtwunsch (HG-Varianten = gleiche Schicht, HG wird ignoriert)
+    'ICF': 'Frueh', 'ICFH': 'Frueh', 'ICFK': 'Frueh',
+    'ICFL': 'Frueh', 'ICFLH': 'Frueh', 'ICFLK': 'Frueh',   // Wochenende/Feiertag → Tagdienst
+    'ICS': 'Spaet',
+    'ICN': 'Nacht'
 };
 
 const SP_MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];

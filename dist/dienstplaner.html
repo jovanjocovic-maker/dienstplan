@@ -364,7 +364,7 @@ body.app-locked header, body.app-locked main, body.app-locked nav, body.app-lock
                             <option value="RRTH">🚁 RRTH – Redundanz-RTH (frei)</option>
                         </optgroup>
                         <optgroup label="✅ Schichtwunsch">
-                            <option value="Frueh">🌅 Früh wünschen</option>
+                            <option value="Frueh">🌅 Früh wünschen (WE/Feiertag: Tagdienst)</option>
                             <option value="Spaet">🌆 Spät wünschen</option>
                             <option value="Nacht">🌙 Nacht wünschen</option>
                         </optgroup>
@@ -2807,6 +2807,9 @@ function simulate() {
                 const order = e.role === 'FA' ? ['Frueh', 'Frueh2'] : ['Frueh2', 'Frueh'];
                 const slot = order.find(sl => !plan[`${d}_${sl}`]);
                 if (slot && canWork(e.id, d, slot, plan, mustAZV, canSpaetOrAZV, holidays)) assignShift(plan, stats, e.id, d, slot, holidays);
+            } else if (wish === 'Frueh' && isWE && !plan[`${d}_WE_Tag`]) {
+                // Wochenende/Feiertag: Früh-Wunsch = Tagdienst (z. B. ICFL aus SP-Expert)
+                if (canWork(e.id, d, 'WE_Tag', plan, mustAZV, canSpaetOrAZV, holidays)) assignShift(plan, stats, e.id, d, 'WE_Tag', holidays);
             } else if (wish === 'Spaet' && !isWE && !plan[`${d}_Spaet`]) {
                 if (canWork(e.id, d, 'Spaet', plan, mustAZV, canSpaetOrAZV, holidays)) assignShift(plan, stats, e.id, d, 'Spaet', holidays);
             } else if (wish === 'Nacht') {
@@ -3624,7 +3627,12 @@ function offerLockAfterExport() {
 
 // Welche SP-Expert-Kürzel als welcher Wunsch übernommen werden (weitere folgen)
 const SP_CODE_MAP = {
-    'U': 'Urlaub', 'ZU': 'ZU', 'K': 'K', 'WB': 'WB', 'RRTH': 'RRTH'
+    'U': 'Urlaub', 'ZU': 'ZU', 'K': 'K', 'WB': 'WB', 'RRTH': 'RRTH',
+    // IMC-Schichten als Schichtwunsch (HG-Varianten = gleiche Schicht, HG wird ignoriert)
+    'ICF': 'Frueh', 'ICFH': 'Frueh', 'ICFK': 'Frueh',
+    'ICFL': 'Frueh', 'ICFLH': 'Frueh', 'ICFLK': 'Frueh',   // Wochenende/Feiertag → Tagdienst
+    'ICS': 'Spaet',
+    'ICN': 'Nacht'
 };
 
 const SP_MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];

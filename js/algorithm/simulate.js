@@ -103,6 +103,9 @@ function simulate() {
                 const order = e.role === 'FA' ? ['Frueh', 'Frueh2'] : ['Frueh2', 'Frueh'];
                 const slot = order.find(sl => !plan[`${d}_${sl}`]);
                 if (slot && canWork(e.id, d, slot, plan, mustAZV, canSpaetOrAZV, holidays)) assignShift(plan, stats, e.id, d, slot, holidays);
+            } else if (wish === 'Frueh' && isWE && !plan[`${d}_WE_Tag`]) {
+                // Wochenende/Feiertag: Früh-Wunsch = Tagdienst (z. B. ICFL aus SP-Expert)
+                if (canWork(e.id, d, 'WE_Tag', plan, mustAZV, canSpaetOrAZV, holidays)) assignShift(plan, stats, e.id, d, 'WE_Tag', holidays);
             } else if (wish === 'Spaet' && !isWE && !plan[`${d}_Spaet`]) {
                 if (canWork(e.id, d, 'Spaet', plan, mustAZV, canSpaetOrAZV, holidays)) assignShift(plan, stats, e.id, d, 'Spaet', holidays);
             } else if (wish === 'Nacht') {
