@@ -47,9 +47,9 @@ function initFreiMinusFrom() {
     return true;
 }
 
-// Zählt dieser Tag NICHT zum Soll? (Urlaub immer; Frei nur in Monaten vor der Umstellung)
+// Zählt dieser Tag NICHT zum Soll? (Urlaub/ZU/K/WB/RRTH immer; Frei nur in Monaten vor der Umstellung)
 function wishSkipsTarget(wish, mk) {
-    if (wish === 'Urlaub') return true;
+    if (isAbsence(wish)) return true;
     return wish === 'FREI' && mk < (data.freiMinusFrom || '0000-00');
 }
 

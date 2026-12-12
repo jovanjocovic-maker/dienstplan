@@ -93,6 +93,7 @@ function wishFulfilled(wish, slots) {
     const has = s => slots.includes(s);
     switch (wish) {
         case 'Urlaub': return slots.length === 0 || (slots.length === 1 && has('AZV'));
+        case 'ZU': case 'K': case 'WB': case 'RRTH': return slots.length === 0;
         case 'FREI': return slots.length === 0 || has('AZV');
         case 'Frueh': return has('Frueh') || has('Frueh2') || has('WE_Tag');
         case 'Spaet': return has('Spaet');

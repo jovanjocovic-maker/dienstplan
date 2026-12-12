@@ -13,7 +13,7 @@
 
 // Welche SP-Expert-Kürzel als welcher Wunsch übernommen werden (weitere folgen)
 const SP_CODE_MAP = {
-    'U': 'Urlaub'
+    'U': 'Urlaub', 'ZU': 'ZU', 'K': 'K', 'WB': 'WB', 'RRTH': 'RRTH'
 };
 
 const SP_MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
@@ -276,11 +276,11 @@ function spChangesHtml(changes) {
     }).join('');
 }
 
-// Konflikte: Urlaub laut Import, aber im vorhandenen Plan ein Dienst
+// Konflikte: Abwesenheit (Urlaub, ZU, K, WB, RRTH) laut Import, aber im vorhandenen Plan ein Dienst
 function spPlanConflicts(changes) {
     const out = [];
     for (const c of changes) {
-        if (c.to !== 'Urlaub') continue;
+        if (!isAbsence(c.to)) continue;
         const plan = data.plans?.[c.mk]?.plan;
         if (!plan) continue;
         const shift = Object.keys(SHIFT_TYPES).find(s => plan[`${c.d}_${s}`] === c.id) || (plan[`${c.d}_RTH_${c.id}`] ? 'RTH' : null);
@@ -302,7 +302,7 @@ function spRenderPreview() {
         html += `<div class="info-box"><b>Änderungen:</b> ➕ ${n('neu')} neu · ✏️ ${n('geändert')} geändert · ➖ ${n('entfällt')} entfallen</div>`;
         html += spChangesHtml(p.changes);
         const conf = spPlanConflicts(p.changes);
-        if (conf.length) html += `<div class="info-box" style="color:#92400e">⚠️ Urlaub, aber im vorhandenen Plan eingeteilt:<br>${conf.map(c => `${esc(nameOf(c.id))}: ${c.d}. ${spMonthName(c.mk)} – ${label(c.shift)}`).join('<br>')}<br>Plan neu generieren oder diese Tage von Hand ändern.</div>`;
+        if (conf.length) html += `<div class="info-box" style="color:#92400e">⚠️ Abwesend (Urlaub/ZU/K/WB/RRTH), aber im vorhandenen Plan eingeteilt:<br>${conf.map(c => `${esc(nameOf(c.id))}: ${c.d}. ${spMonthName(c.mk)} – ${label(c.shift)}`).join('<br>')}<br>Plan neu generieren oder diese Tage von Hand ändern.</div>`;
     } else {
         html += `<div class="info-box">✅ Keine Änderungen – alles ist schon auf dem Stand dieses Exports.</div>`;
     }
@@ -346,6 +346,6 @@ function spLastReportHtml() {
     const at = new Date(r.at);
     let html = `<div class="info-box">✅ Letzter Import: Export vom <b>${spFmtDate(r.exportDate)}</b> (${r.months.map(spMonthName).join(', ')}), übernommen am ${at.toLocaleDateString('de-DE')} ${at.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} · ${r.changes.length} Änderungen</div>`;
     if (r.changes.length) html += `<details><summary style="cursor:pointer;font-size:13px;margin-bottom:8px">Geänderte Wünsche anzeigen</summary>${spChangesHtml(r.changes)}</details>`;
-    if (r.conflicts && r.conflicts.length) html += `<div class="info-box" style="color:#92400e">⚠️ Urlaub, aber im Plan eingeteilt:<br>${r.conflicts.map(c => `${esc(nameOf(c.id))}: ${c.d}. ${spMonthName(c.mk)} – ${label(c.shift)}`).join('<br>')}</div>`;
+    if (r.conflicts && r.conflicts.length) html += `<div class="info-box" style="color:#92400e">⚠️ Abwesend, aber im Plan eingeteilt:<br>${r.conflicts.map(c => `${esc(nameOf(c.id))}: ${c.d}. ${spMonthName(c.mk)} – ${label(c.shift)}`).join('<br>')}</div>`;
     return html;
 }

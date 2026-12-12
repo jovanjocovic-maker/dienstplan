@@ -358,6 +358,10 @@ body.app-locked header, body.app-locked main, body.app-locked nav, body.app-lock
                         <optgroup label="🚫 Abwesend">
                             <option value="Urlaub">🏖️ Urlaub</option>
                             <option value="FREI">📅 Frei (AZV)</option>
+                            <option value="ZU">🏖️ Zusatzurlaub (ZU)</option>
+                            <option value="K">🤒 Krank (K)</option>
+                            <option value="WB">📚 Weiterbildung (WB)</option>
+                            <option value="RRTH">🚁 RRTH – Redundanz-RTH (frei)</option>
                         </optgroup>
                         <optgroup label="✅ Schichtwunsch">
                             <option value="Frueh">🌅 Früh wünschen</option>
@@ -537,17 +541,23 @@ const AUTO_LOCK_MINUTES = 15;
 const MONTHS = ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
 const DAYS = ['Mo','Di','Mi','Do','Fr','Sa','So'];
 
+// Abwesenheiten (z. B. aus SP-Expert): an diesem Tag kein Dienst,
+// der Tag zählt nicht zum Soll (keine Minusstunden) – wie Urlaub,
+// aber ohne Abzug vom Urlaubsanspruch. RRTH = Redundanz-RTH (frei, 0 h).
+const ABSENCE_WISHES = { ZU: 'Zusatzurlaub', K: 'Krank', WB: 'Weiterbildung', RRTH: 'RRTH (Redundanz-RTH)' };
+function isAbsence(w) { return w === 'Urlaub' || (typeof w === 'string' && Object.prototype.hasOwnProperty.call(ABSENCE_WISHES, w)); }
+
 // Deutsche Bezeichnungen für interne Schlüssel (die Schlüssel selbst bleiben gleich,
 // damit gespeicherte Daten weiter funktionieren)
 const LABELS = {
     Frueh: 'Früh', Spaet: 'Spät', Nacht: 'Nacht',
     WE_Tag: 'WE-Tagdienst', WE_Nacht: 'WE-Nachtdienst',
-    AZV: 'AZV', FREI: 'Frei (AZV)', Urlaub: 'Urlaub', RTH: 'RTH (Hubschrauber)',
+    AZV: 'AZV', FREI: 'Frei (AZV)', Urlaub: 'Urlaub', RTH: 'RTH (Hubschrauber)', ...ABSENCE_WISHES,
     KEIN_Frueh: 'Kein Früh', KEIN_Spaet: 'Kein Spät', KEIN_Nacht: 'Kein Nacht', KEIN_WE: 'Kein Wochenende'
 };
 // Kurzform für den kleinen Wunsch-Kalender
 const LABELS_SHORT = {
-    Frueh: 'Früh', Spaet: 'Spät', Nacht: 'Nacht', FREI: 'Frei', Urlaub: 'Url.', RTH: 'RTH',
+    Frueh: 'Früh', Spaet: 'Spät', Nacht: 'Nacht', FREI: 'Frei', Urlaub: 'Url.', RTH: 'RTH', ZU: 'ZU', K: 'K', WB: 'WB', RRTH: 'RRTH',
     KEIN_Frueh: '¬Früh', KEIN_Spaet: '¬Spät', KEIN_Nacht: '¬Nacht', KEIN_WE: '¬WE'
 };
 function label(key) { return LABELS[key] || key; }
@@ -637,9 +647,9 @@ function initFreiMinusFrom() {
     return true;
 }
 
-// Zählt dieser Tag NICHT zum Soll? (Urlaub immer; Frei nur in Monaten vor der Umstellung)
+// Zählt dieser Tag NICHT zum Soll? (Urlaub/ZU/K/WB/RRTH immer; Frei nur in Monaten vor der Umstellung)
 function wishSkipsTarget(wish, mk) {
-    if (wish === 'Urlaub') return true;
+    if (isAbsence(wish)) return true;
     return wish === 'FREI' && mk < (data.freiMinusFrom || '0000-00');
 }
 
@@ -1153,7 +1163,7 @@ async function ghPutFile(fileObj) {
 // ---------- Namen verschlüsseln ----------
 // Plan, Wünsche und Regeln enthalten nur IDs (P1, P2 …). Die Namen stehen nur in
 // der Mitarbeiterliste – und werden dort vor dem Hochladen verschlüsselt.
-const PLAN_PERSON_KEY = /^(\d+)_(AZV|Urlaub|RTH)_(.+)$/;
+const PLAN_PERSON_KEY = /^(\d+)_(AZV|Urlaub|ABW|RTH)_(.+)$/;
 const NOT_A_PERSON = new Set(['SAAL']);
 
 // Sicherheitsprüfung: an jeder Personen-Stelle darf nur eine bekannte ID stehen
@@ -1257,7 +1267,7 @@ async function ghReadFileV1(file) {
         if (!plan) return plan;
         const out = {};
         for (const [k, v] of Object.entries(plan)) {
-            const m = k.match(/^(\d+)_(AZV|Urlaub|RTH)_(.+)$/);
+            const m = k.match(/^(\d+)_(AZV|Urlaub|ABW|RTH)_(.+)$/);
             const nk = m ? `${m[1]}_${m[2]}_${nm(m[3])}` : k;
             out[nk] = typeof v === 'string' ? nm(v) : v;
         }
@@ -2000,7 +2010,7 @@ function removeEmployeeFrom(e, mk) {
     const clearPlan = plan => {
         if (!plan) return;
         for (const k of Object.keys(plan)) {
-            const m = k.match(/^(\d+)_(AZV|Urlaub|RTH)_(.+)$/);
+            const m = k.match(/^(\d+)_(AZV|Urlaub|ABW|RTH)_(.+)$/);
             if ((m && m[3] === id) || plan[k] === id) delete plan[k];
         }
     };
@@ -2136,6 +2146,7 @@ function wishFulfilled(wish, slots) {
     const has = s => slots.includes(s);
     switch (wish) {
         case 'Urlaub': return slots.length === 0 || (slots.length === 1 && has('AZV'));
+        case 'ZU': case 'K': case 'WB': case 'RRTH': return slots.length === 0;
         case 'FREI': return slots.length === 0 || has('AZV');
         case 'Frueh': return has('Frueh') || has('Frueh2') || has('WE_Tag');
         case 'Spaet': return has('Spaet');
@@ -2743,6 +2754,9 @@ function simulate() {
             const wish = data.wishes[dk]?.[e.id];
             if (wish === 'Urlaub') {
                 plan[`${d}_Urlaub_${e.id}`] = true;
+            } else if (isAbsence(wish)) {
+                // ZU, K, WB, RRTH: kein Dienst, keine Minusstunden
+                plan[`${d}_ABW_${e.id}`] = true;
             } else if (wish === 'FREI' && !isWE) {
                 plan[`${d}_AZV_${e.id}`] = true;
                 stats[e.id].azv++;
@@ -2764,7 +2778,7 @@ function simulate() {
         for (const e of active) {
             const dk = `${data.currentYear}-${data.currentMonth}-${d}`;
             const wish = data.wishes[dk]?.[e.id];
-            if (wish === 'Urlaub' || wish === 'FREI') continue;
+            if (isAbsence(wish) || wish === 'FREI') continue;
             if (plan[`${d}_AZV_${e.id}`]) continue;
             
             const rules = rulesFor(e.id, wd);
@@ -2785,7 +2799,7 @@ function simulate() {
         
         for (const e of active) {
             const wish = data.wishes[dk]?.[e.id];
-            if (!wish || wish === 'Urlaub' || wish === 'FREI' || wish.startsWith('KEIN')) continue;
+            if (!wish || isAbsence(wish) || wish === 'FREI' || wish.startsWith('KEIN')) continue;
             if (hasAnyAssignment(plan, e.id, d)) continue;
             
             if (wish === 'Frueh' && !isWE) {
@@ -2912,7 +2926,7 @@ function simulate() {
         for (const e of active) {
             const dk = `${data.currentYear}-${data.currentMonth}-${d}`;
             const wish = data.wishes[dk]?.[e.id];
-            if (wish === 'Urlaub') continue;
+            if (isAbsence(wish)) continue;
             if (!hasAnyAssignment(plan, e.id, d)) {
                 plan[`${d}_AZV_${e.id}`] = true;
                 stats[e.id].azv++;
@@ -2967,6 +2981,7 @@ function hasAnyAssignment(plan, emp, d) {
     for (const s of Object.keys(SHIFT_TYPES)) { if (plan[`${d}_${s}`] === emp) return true; }
     if (plan[`${d}_AZV_${emp}`]) return true;
     if (plan[`${d}_Urlaub_${emp}`]) return true;
+    if (plan[`${d}_ABW_${emp}`]) return true;
     if (plan[`${d}_RTH_${emp}`]) return true;
     return false;
 }
@@ -3049,7 +3064,7 @@ function canWork(emp, d, shift, plan, mustAZV, canSpaetOrAZV, holidays) {
     const dk = `${data.currentYear}-${data.currentMonth}-${d}`;
     const wish = data.wishes[dk]?.[emp] || '';
     
-    if (wish === 'Urlaub' || wish === 'FREI') return false;
+    if (isAbsence(wish) || wish === 'FREI') return false;
     if (wish.includes('KEIN_Frueh') && (shift === 'Frueh' || shift === 'Frueh2' || shift === 'WE_Tag')) return false;
     if (wish.includes('KEIN_Spaet') && shift === 'Spaet') return false;
     if (wish.includes('KEIN_Nacht') && (shift === 'Nacht' || shift === 'WE_Nacht')) return false;
@@ -3181,6 +3196,7 @@ function renderPlan() {
             
             let code = '', cellClass = 'free', title = '';
             if (wish === 'Urlaub') { code = 'U'; cellClass = 'urlaub'; title = 'Urlaub'; }
+            else if (isAbsence(wish)) { code = wish; cellClass = wish === 'RRTH' ? 'rth' : 'urlaub'; title = label(wish); }
             else if (plan[`${d}_AZV_${emp.id}`]) { code = 'AZV'; cellClass = 'azv'; title = 'AZV'; }
             else if (plan[`${d}_RTH_${emp.id}`]) { code = 'RTH'; cellClass = 'rth'; title = `RTH ${rthHours(data.currentYear, data.currentMonth, d, emp.id)} h`; }
             else {
@@ -3420,6 +3436,7 @@ function xlCode(empId, d, isWE) {
     const P = data.currentPlan;
     const wish = data.wishes[`${data.currentYear}-${data.currentMonth}-${d}`]?.[empId];
     if (wish === 'Urlaub') return 'U';
+    if (isAbsence(wish)) return wish;
     if (P[`${d}_AZV_${empId}`]) return 'AZV';
     if (P[`${d}_RTH_${empId}`]) return 'RTH';
     if (isWE) {
@@ -3435,6 +3452,8 @@ function xlCode(empId, d, isWE) {
 
 function xlFill(code, isWE) {
     if (code === 'U' || code === 'N' || code === 'AZV' || code === 'RTH') return XL_COLORS[code];
+    if (code === 'RRTH') return XL_COLORS.RTH;
+    if (isAbsence(code)) return XL_COLORS.U;
     return isWE ? XL_COLORS.weekend : null;
 }
 
@@ -3496,6 +3515,10 @@ function buildPlanSheet() {
         xlCell('U', { fill: XL_COLORS.U }), xlCell('Urlaub', { align: 'left' }), xlCell(''),
         xlCell('AZV', { fill: XL_COLORS.AZV }), xlCell('AZV', { align: 'left' }), xlCell(''),
         xlCell('RTH', { fill: XL_COLORS.RTH }), xlCell('RTH', { align: 'left' }), xlCell(''),
+        xlCell('ZU', { fill: XL_COLORS.U }), xlCell('Zusatzurlaub', { align: 'left' }), xlCell(''),
+        xlCell('K', { fill: XL_COLORS.U }), xlCell('Krank', { align: 'left' }), xlCell(''),
+        xlCell('WB', { fill: XL_COLORS.U }), xlCell('Weiterbildung', { align: 'left' }), xlCell(''),
+        xlCell('RRTH', { fill: XL_COLORS.RTH }), xlCell('Redundanz-RTH', { align: 'left' }), xlCell(''),
         xlCell('', { fill: XL_COLORS.weekend }), xlCell('WE/Feiertag', { align: 'left' })]);
 
     const ws = XLSX.utils.aoa_to_sheet(rows);
@@ -3601,7 +3624,7 @@ function offerLockAfterExport() {
 
 // Welche SP-Expert-Kürzel als welcher Wunsch übernommen werden (weitere folgen)
 const SP_CODE_MAP = {
-    'U': 'Urlaub'
+    'U': 'Urlaub', 'ZU': 'ZU', 'K': 'K', 'WB': 'WB', 'RRTH': 'RRTH'
 };
 
 const SP_MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
@@ -3864,11 +3887,11 @@ function spChangesHtml(changes) {
     }).join('');
 }
 
-// Konflikte: Urlaub laut Import, aber im vorhandenen Plan ein Dienst
+// Konflikte: Abwesenheit (Urlaub, ZU, K, WB, RRTH) laut Import, aber im vorhandenen Plan ein Dienst
 function spPlanConflicts(changes) {
     const out = [];
     for (const c of changes) {
-        if (c.to !== 'Urlaub') continue;
+        if (!isAbsence(c.to)) continue;
         const plan = data.plans?.[c.mk]?.plan;
         if (!plan) continue;
         const shift = Object.keys(SHIFT_TYPES).find(s => plan[`${c.d}_${s}`] === c.id) || (plan[`${c.d}_RTH_${c.id}`] ? 'RTH' : null);
@@ -3890,7 +3913,7 @@ function spRenderPreview() {
         html += `<div class="info-box"><b>Änderungen:</b> ➕ ${n('neu')} neu · ✏️ ${n('geändert')} geändert · ➖ ${n('entfällt')} entfallen</div>`;
         html += spChangesHtml(p.changes);
         const conf = spPlanConflicts(p.changes);
-        if (conf.length) html += `<div class="info-box" style="color:#92400e">⚠️ Urlaub, aber im vorhandenen Plan eingeteilt:<br>${conf.map(c => `${esc(nameOf(c.id))}: ${c.d}. ${spMonthName(c.mk)} – ${label(c.shift)}`).join('<br>')}<br>Plan neu generieren oder diese Tage von Hand ändern.</div>`;
+        if (conf.length) html += `<div class="info-box" style="color:#92400e">⚠️ Abwesend (Urlaub/ZU/K/WB/RRTH), aber im vorhandenen Plan eingeteilt:<br>${conf.map(c => `${esc(nameOf(c.id))}: ${c.d}. ${spMonthName(c.mk)} – ${label(c.shift)}`).join('<br>')}<br>Plan neu generieren oder diese Tage von Hand ändern.</div>`;
     } else {
         html += `<div class="info-box">✅ Keine Änderungen – alles ist schon auf dem Stand dieses Exports.</div>`;
     }
@@ -3934,7 +3957,7 @@ function spLastReportHtml() {
     const at = new Date(r.at);
     let html = `<div class="info-box">✅ Letzter Import: Export vom <b>${spFmtDate(r.exportDate)}</b> (${r.months.map(spMonthName).join(', ')}), übernommen am ${at.toLocaleDateString('de-DE')} ${at.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} · ${r.changes.length} Änderungen</div>`;
     if (r.changes.length) html += `<details><summary style="cursor:pointer;font-size:13px;margin-bottom:8px">Geänderte Wünsche anzeigen</summary>${spChangesHtml(r.changes)}</details>`;
-    if (r.conflicts && r.conflicts.length) html += `<div class="info-box" style="color:#92400e">⚠️ Urlaub, aber im Plan eingeteilt:<br>${r.conflicts.map(c => `${esc(nameOf(c.id))}: ${c.d}. ${spMonthName(c.mk)} – ${label(c.shift)}`).join('<br>')}</div>`;
+    if (r.conflicts && r.conflicts.length) html += `<div class="info-box" style="color:#92400e">⚠️ Abwesend, aber im Plan eingeteilt:<br>${r.conflicts.map(c => `${esc(nameOf(c.id))}: ${c.d}. ${spMonthName(c.mk)} – ${label(c.shift)}`).join('<br>')}</div>`;
     return html;
 }
 </script>

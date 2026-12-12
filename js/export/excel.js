@@ -25,6 +25,7 @@ function xlCode(empId, d, isWE) {
     const P = data.currentPlan;
     const wish = data.wishes[`${data.currentYear}-${data.currentMonth}-${d}`]?.[empId];
     if (wish === 'Urlaub') return 'U';
+    if (isAbsence(wish)) return wish;
     if (P[`${d}_AZV_${empId}`]) return 'AZV';
     if (P[`${d}_RTH_${empId}`]) return 'RTH';
     if (isWE) {
@@ -40,6 +41,8 @@ function xlCode(empId, d, isWE) {
 
 function xlFill(code, isWE) {
     if (code === 'U' || code === 'N' || code === 'AZV' || code === 'RTH') return XL_COLORS[code];
+    if (code === 'RRTH') return XL_COLORS.RTH;
+    if (isAbsence(code)) return XL_COLORS.U;
     return isWE ? XL_COLORS.weekend : null;
 }
 
@@ -101,6 +104,10 @@ function buildPlanSheet() {
         xlCell('U', { fill: XL_COLORS.U }), xlCell('Urlaub', { align: 'left' }), xlCell(''),
         xlCell('AZV', { fill: XL_COLORS.AZV }), xlCell('AZV', { align: 'left' }), xlCell(''),
         xlCell('RTH', { fill: XL_COLORS.RTH }), xlCell('RTH', { align: 'left' }), xlCell(''),
+        xlCell('ZU', { fill: XL_COLORS.U }), xlCell('Zusatzurlaub', { align: 'left' }), xlCell(''),
+        xlCell('K', { fill: XL_COLORS.U }), xlCell('Krank', { align: 'left' }), xlCell(''),
+        xlCell('WB', { fill: XL_COLORS.U }), xlCell('Weiterbildung', { align: 'left' }), xlCell(''),
+        xlCell('RRTH', { fill: XL_COLORS.RTH }), xlCell('Redundanz-RTH', { align: 'left' }), xlCell(''),
         xlCell('', { fill: XL_COLORS.weekend }), xlCell('WE/Feiertag', { align: 'left' })]);
 
     const ws = XLSX.utils.aoa_to_sheet(rows);

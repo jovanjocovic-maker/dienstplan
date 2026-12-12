@@ -3,6 +3,7 @@ function hasAnyAssignment(plan, emp, d) {
     for (const s of Object.keys(SHIFT_TYPES)) { if (plan[`${d}_${s}`] === emp) return true; }
     if (plan[`${d}_AZV_${emp}`]) return true;
     if (plan[`${d}_Urlaub_${emp}`]) return true;
+    if (plan[`${d}_ABW_${emp}`]) return true;
     if (plan[`${d}_RTH_${emp}`]) return true;
     return false;
 }
@@ -85,7 +86,7 @@ function canWork(emp, d, shift, plan, mustAZV, canSpaetOrAZV, holidays) {
     const dk = `${data.currentYear}-${data.currentMonth}-${d}`;
     const wish = data.wishes[dk]?.[emp] || '';
     
-    if (wish === 'Urlaub' || wish === 'FREI') return false;
+    if (isAbsence(wish) || wish === 'FREI') return false;
     if (wish.includes('KEIN_Frueh') && (shift === 'Frueh' || shift === 'Frueh2' || shift === 'WE_Tag')) return false;
     if (wish.includes('KEIN_Spaet') && shift === 'Spaet') return false;
     if (wish.includes('KEIN_Nacht') && (shift === 'Nacht' || shift === 'WE_Nacht')) return false;

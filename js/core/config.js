@@ -27,17 +27,23 @@ const AUTO_LOCK_MINUTES = 15;
 const MONTHS = ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
 const DAYS = ['Mo','Di','Mi','Do','Fr','Sa','So'];
 
+// Abwesenheiten (z. B. aus SP-Expert): an diesem Tag kein Dienst,
+// der Tag zählt nicht zum Soll (keine Minusstunden) – wie Urlaub,
+// aber ohne Abzug vom Urlaubsanspruch. RRTH = Redundanz-RTH (frei, 0 h).
+const ABSENCE_WISHES = { ZU: 'Zusatzurlaub', K: 'Krank', WB: 'Weiterbildung', RRTH: 'RRTH (Redundanz-RTH)' };
+function isAbsence(w) { return w === 'Urlaub' || (typeof w === 'string' && Object.prototype.hasOwnProperty.call(ABSENCE_WISHES, w)); }
+
 // Deutsche Bezeichnungen für interne Schlüssel (die Schlüssel selbst bleiben gleich,
 // damit gespeicherte Daten weiter funktionieren)
 const LABELS = {
     Frueh: 'Früh', Spaet: 'Spät', Nacht: 'Nacht',
     WE_Tag: 'WE-Tagdienst', WE_Nacht: 'WE-Nachtdienst',
-    AZV: 'AZV', FREI: 'Frei (AZV)', Urlaub: 'Urlaub', RTH: 'RTH (Hubschrauber)',
+    AZV: 'AZV', FREI: 'Frei (AZV)', Urlaub: 'Urlaub', RTH: 'RTH (Hubschrauber)', ...ABSENCE_WISHES,
     KEIN_Frueh: 'Kein Früh', KEIN_Spaet: 'Kein Spät', KEIN_Nacht: 'Kein Nacht', KEIN_WE: 'Kein Wochenende'
 };
 // Kurzform für den kleinen Wunsch-Kalender
 const LABELS_SHORT = {
-    Frueh: 'Früh', Spaet: 'Spät', Nacht: 'Nacht', FREI: 'Frei', Urlaub: 'Url.', RTH: 'RTH',
+    Frueh: 'Früh', Spaet: 'Spät', Nacht: 'Nacht', FREI: 'Frei', Urlaub: 'Url.', RTH: 'RTH', ZU: 'ZU', K: 'K', WB: 'WB', RRTH: 'RRTH',
     KEIN_Frueh: '¬Früh', KEIN_Spaet: '¬Spät', KEIN_Nacht: '¬Nacht', KEIN_WE: '¬WE'
 };
 function label(key) { return LABELS[key] || key; }
