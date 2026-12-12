@@ -33,17 +33,25 @@ const DAYS = ['Mo','Di','Mi','Do','Fr','Sa','So'];
 const ABSENCE_WISHES = { ZU: 'Zusatzurlaub', K: 'Krank', WB: 'Weiterbildung', RRTH: 'RRTH (Redundanz-RTH)' };
 function isAbsence(w) { return w === 'Urlaub' || (typeof w === 'string' && Object.prototype.hasOwnProperty.call(ABSENCE_WISHES, w)); }
 
+// NEF (Notarzt, 16:00 Vortag bis 16:00, in SP-Expert am End-Tag): an diesem Tag kein Dienst,
+// am Vortag Mo–Fr höchstens Frühdienst, am Wochenende/Feiertag gar kein Dienst.
+// NEF ist keine Arbeitszeit. NEF_MINUS_HOURS = true: der Tag bleibt im Soll (wie „NEF (FZA)“
+// in SP-Expert → Minusstunden). false: Tag zählt nicht zum Soll (neutral).
+const NEF_MINUS_HOURS = true;
+// Wunsch, an dem der Mitarbeiter gar keinen Dienst bekommt
+function isOffWish(w) { return isAbsence(w) || w === 'NEF'; }
+
 // Deutsche Bezeichnungen für interne Schlüssel (die Schlüssel selbst bleiben gleich,
 // damit gespeicherte Daten weiter funktionieren)
 const LABELS = {
     Frueh: 'Früh', Spaet: 'Spät', Nacht: 'Nacht',
     WE_Tag: 'WE-Tagdienst', WE_Nacht: 'WE-Nachtdienst',
-    AZV: 'AZV', FREI: 'Frei (AZV)', Urlaub: 'Urlaub', RTH: 'RTH (Hubschrauber)', ...ABSENCE_WISHES,
+    AZV: 'AZV', FREI: 'Frei (AZV)', Urlaub: 'Urlaub', RTH: 'RTH (Hubschrauber)', NEF: 'NEF (Notarzt)', ...ABSENCE_WISHES,
     KEIN_Frueh: 'Kein Früh', KEIN_Spaet: 'Kein Spät', KEIN_Nacht: 'Kein Nacht', KEIN_WE: 'Kein Wochenende'
 };
 // Kurzform für den kleinen Wunsch-Kalender
 const LABELS_SHORT = {
-    Frueh: 'Früh', Spaet: 'Spät', Nacht: 'Nacht', FREI: 'Frei', Urlaub: 'Url.', RTH: 'RTH', ZU: 'ZU', K: 'K', WB: 'WB', RRTH: 'RRTH',
+    Frueh: 'Früh', Spaet: 'Spät', Nacht: 'Nacht', FREI: 'Frei', Urlaub: 'Url.', RTH: 'RTH', ZU: 'ZU', K: 'K', WB: 'WB', RRTH: 'RRTH', NEF: 'NEF',
     KEIN_Frueh: '¬Früh', KEIN_Spaet: '¬Spät', KEIN_Nacht: '¬Nacht', KEIN_WE: '¬WE'
 };
 function label(key) { return LABELS[key] || key; }

@@ -50,6 +50,9 @@ function simulate() {
             const wish = data.wishes[dk]?.[e.id];
             if (wish === 'Urlaub') {
                 plan[`${d}_Urlaub_${e.id}`] = true;
+            } else if (wish === 'NEF') {
+                // Notarzt: kein Dienst, keine Stunden (siehe NEF_MINUS_HOURS)
+                plan[`${d}_NEF_${e.id}`] = true;
             } else if (isAbsence(wish)) {
                 // ZU, K, WB, RRTH: kein Dienst, keine Minusstunden
                 plan[`${d}_ABW_${e.id}`] = true;
@@ -74,7 +77,7 @@ function simulate() {
         for (const e of active) {
             const dk = `${data.currentYear}-${data.currentMonth}-${d}`;
             const wish = data.wishes[dk]?.[e.id];
-            if (isAbsence(wish) || wish === 'FREI') continue;
+            if (isOffWish(wish) || wish === 'FREI') continue;
             if (plan[`${d}_AZV_${e.id}`]) continue;
             
             const rules = rulesFor(e.id, wd);
@@ -95,7 +98,7 @@ function simulate() {
         
         for (const e of active) {
             const wish = data.wishes[dk]?.[e.id];
-            if (!wish || isAbsence(wish) || wish === 'FREI' || wish.startsWith('KEIN')) continue;
+            if (!wish || isOffWish(wish) || wish === 'FREI' || wish.startsWith('KEIN')) continue;
             if (hasAnyAssignment(plan, e.id, d)) continue;
             
             if (wish === 'Frueh' && !isWE) {
@@ -225,7 +228,7 @@ function simulate() {
         for (const e of active) {
             const dk = `${data.currentYear}-${data.currentMonth}-${d}`;
             const wish = data.wishes[dk]?.[e.id];
-            if (isAbsence(wish)) continue;
+            if (isOffWish(wish)) continue;
             if (!hasAnyAssignment(plan, e.id, d)) {
                 plan[`${d}_AZV_${e.id}`] = true;
                 stats[e.id].azv++;

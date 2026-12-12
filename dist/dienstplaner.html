@@ -376,6 +376,7 @@ body.app-locked header, body.app-locked main, body.app-locked nav, body.app-lock
                         </optgroup>
                         <optgroup label="🚁 Termin">
                             <option value="RTH">🚁 RTH (Hubschrauber)</option>
+                            <option value="NEF">🚑 NEF (Notarzt, Vortag 16:00 – 16:00)</option>
                         </optgroup>
                     </select></div>
                 </div>
@@ -547,17 +548,25 @@ const DAYS = ['Mo','Di','Mi','Do','Fr','Sa','So'];
 const ABSENCE_WISHES = { ZU: 'Zusatzurlaub', K: 'Krank', WB: 'Weiterbildung', RRTH: 'RRTH (Redundanz-RTH)' };
 function isAbsence(w) { return w === 'Urlaub' || (typeof w === 'string' && Object.prototype.hasOwnProperty.call(ABSENCE_WISHES, w)); }
 
+// NEF (Notarzt, 16:00 Vortag bis 16:00, in SP-Expert am End-Tag): an diesem Tag kein Dienst,
+// am Vortag Mo–Fr höchstens Frühdienst, am Wochenende/Feiertag gar kein Dienst.
+// NEF ist keine Arbeitszeit. NEF_MINUS_HOURS = true: der Tag bleibt im Soll (wie „NEF (FZA)“
+// in SP-Expert → Minusstunden). false: Tag zählt nicht zum Soll (neutral).
+const NEF_MINUS_HOURS = true;
+// Wunsch, an dem der Mitarbeiter gar keinen Dienst bekommt
+function isOffWish(w) { return isAbsence(w) || w === 'NEF'; }
+
 // Deutsche Bezeichnungen für interne Schlüssel (die Schlüssel selbst bleiben gleich,
 // damit gespeicherte Daten weiter funktionieren)
 const LABELS = {
     Frueh: 'Früh', Spaet: 'Spät', Nacht: 'Nacht',
     WE_Tag: 'WE-Tagdienst', WE_Nacht: 'WE-Nachtdienst',
-    AZV: 'AZV', FREI: 'Frei (AZV)', Urlaub: 'Urlaub', RTH: 'RTH (Hubschrauber)', ...ABSENCE_WISHES,
+    AZV: 'AZV', FREI: 'Frei (AZV)', Urlaub: 'Urlaub', RTH: 'RTH (Hubschrauber)', NEF: 'NEF (Notarzt)', ...ABSENCE_WISHES,
     KEIN_Frueh: 'Kein Früh', KEIN_Spaet: 'Kein Spät', KEIN_Nacht: 'Kein Nacht', KEIN_WE: 'Kein Wochenende'
 };
 // Kurzform für den kleinen Wunsch-Kalender
 const LABELS_SHORT = {
-    Frueh: 'Früh', Spaet: 'Spät', Nacht: 'Nacht', FREI: 'Frei', Urlaub: 'Url.', RTH: 'RTH', ZU: 'ZU', K: 'K', WB: 'WB', RRTH: 'RRTH',
+    Frueh: 'Früh', Spaet: 'Spät', Nacht: 'Nacht', FREI: 'Frei', Urlaub: 'Url.', RTH: 'RTH', ZU: 'ZU', K: 'K', WB: 'WB', RRTH: 'RRTH', NEF: 'NEF',
     KEIN_Frueh: '¬Früh', KEIN_Spaet: '¬Spät', KEIN_Nacht: '¬Nacht', KEIN_WE: '¬WE'
 };
 function label(key) { return LABELS[key] || key; }
@@ -650,6 +659,7 @@ function initFreiMinusFrom() {
 // Zählt dieser Tag NICHT zum Soll? (Urlaub/ZU/K/WB/RRTH immer; Frei nur in Monaten vor der Umstellung)
 function wishSkipsTarget(wish, mk) {
     if (isAbsence(wish)) return true;
+    if (wish === 'NEF' && !NEF_MINUS_HOURS) return true;
     return wish === 'FREI' && mk < (data.freiMinusFrom || '0000-00');
 }
 
@@ -1163,7 +1173,7 @@ async function ghPutFile(fileObj) {
 // ---------- Namen verschlüsseln ----------
 // Plan, Wünsche und Regeln enthalten nur IDs (P1, P2 …). Die Namen stehen nur in
 // der Mitarbeiterliste – und werden dort vor dem Hochladen verschlüsselt.
-const PLAN_PERSON_KEY = /^(\d+)_(AZV|Urlaub|ABW|RTH)_(.+)$/;
+const PLAN_PERSON_KEY = /^(\d+)_(AZV|Urlaub|ABW|NEF|RTH)_(.+)$/;
 const NOT_A_PERSON = new Set(['SAAL']);
 
 // Sicherheitsprüfung: an jeder Personen-Stelle darf nur eine bekannte ID stehen
@@ -1267,7 +1277,7 @@ async function ghReadFileV1(file) {
         if (!plan) return plan;
         const out = {};
         for (const [k, v] of Object.entries(plan)) {
-            const m = k.match(/^(\d+)_(AZV|Urlaub|ABW|RTH)_(.+)$/);
+            const m = k.match(/^(\d+)_(AZV|Urlaub|ABW|NEF|RTH)_(.+)$/);
             const nk = m ? `${m[1]}_${m[2]}_${nm(m[3])}` : k;
             out[nk] = typeof v === 'string' ? nm(v) : v;
         }
@@ -2010,7 +2020,7 @@ function removeEmployeeFrom(e, mk) {
     const clearPlan = plan => {
         if (!plan) return;
         for (const k of Object.keys(plan)) {
-            const m = k.match(/^(\d+)_(AZV|Urlaub|ABW|RTH)_(.+)$/);
+            const m = k.match(/^(\d+)_(AZV|Urlaub|ABW|NEF|RTH)_(.+)$/);
             if ((m && m[3] === id) || plan[k] === id) delete plan[k];
         }
     };
@@ -2146,7 +2156,7 @@ function wishFulfilled(wish, slots) {
     const has = s => slots.includes(s);
     switch (wish) {
         case 'Urlaub': return slots.length === 0 || (slots.length === 1 && has('AZV'));
-        case 'ZU': case 'K': case 'WB': case 'RRTH': return slots.length === 0;
+        case 'ZU': case 'K': case 'WB': case 'RRTH': case 'NEF': return slots.length === 0;
         case 'FREI': return slots.length === 0 || has('AZV');
         case 'Frueh': return has('Frueh') || has('Frueh2') || has('WE_Tag');
         case 'Spaet': return has('Spaet');
@@ -2754,6 +2764,9 @@ function simulate() {
             const wish = data.wishes[dk]?.[e.id];
             if (wish === 'Urlaub') {
                 plan[`${d}_Urlaub_${e.id}`] = true;
+            } else if (wish === 'NEF') {
+                // Notarzt: kein Dienst, keine Stunden (siehe NEF_MINUS_HOURS)
+                plan[`${d}_NEF_${e.id}`] = true;
             } else if (isAbsence(wish)) {
                 // ZU, K, WB, RRTH: kein Dienst, keine Minusstunden
                 plan[`${d}_ABW_${e.id}`] = true;
@@ -2778,7 +2791,7 @@ function simulate() {
         for (const e of active) {
             const dk = `${data.currentYear}-${data.currentMonth}-${d}`;
             const wish = data.wishes[dk]?.[e.id];
-            if (isAbsence(wish) || wish === 'FREI') continue;
+            if (isOffWish(wish) || wish === 'FREI') continue;
             if (plan[`${d}_AZV_${e.id}`]) continue;
             
             const rules = rulesFor(e.id, wd);
@@ -2799,7 +2812,7 @@ function simulate() {
         
         for (const e of active) {
             const wish = data.wishes[dk]?.[e.id];
-            if (!wish || isAbsence(wish) || wish === 'FREI' || wish.startsWith('KEIN')) continue;
+            if (!wish || isOffWish(wish) || wish === 'FREI' || wish.startsWith('KEIN')) continue;
             if (hasAnyAssignment(plan, e.id, d)) continue;
             
             if (wish === 'Frueh' && !isWE) {
@@ -2929,7 +2942,7 @@ function simulate() {
         for (const e of active) {
             const dk = `${data.currentYear}-${data.currentMonth}-${d}`;
             const wish = data.wishes[dk]?.[e.id];
-            if (isAbsence(wish)) continue;
+            if (isOffWish(wish)) continue;
             if (!hasAnyAssignment(plan, e.id, d)) {
                 plan[`${d}_AZV_${e.id}`] = true;
                 stats[e.id].azv++;
@@ -2985,6 +2998,7 @@ function hasAnyAssignment(plan, emp, d) {
     if (plan[`${d}_AZV_${emp}`]) return true;
     if (plan[`${d}_Urlaub_${emp}`]) return true;
     if (plan[`${d}_ABW_${emp}`]) return true;
+    if (plan[`${d}_NEF_${emp}`]) return true;
     if (plan[`${d}_RTH_${emp}`]) return true;
     return false;
 }
@@ -3067,7 +3081,13 @@ function canWork(emp, d, shift, plan, mustAZV, canSpaetOrAZV, holidays) {
     const dk = `${data.currentYear}-${data.currentMonth}-${d}`;
     const wish = data.wishes[dk]?.[emp] || '';
     
-    if (isAbsence(wish) || wish === 'FREI') return false;
+    if (isOffWish(wish) || wish === 'FREI') return false;
+    // NEF am nächsten Tag (beginnt heute 16:00): Mo–Fr nur Frühdienst, WE/Feiertag gar nichts
+    const dLast = getDaysInMonth(data.currentYear, data.currentMonth);
+    let nefNext;
+    if (d < dLast) nefNext = data.wishes[`${data.currentYear}-${data.currentMonth}-${d + 1}`]?.[emp] === 'NEF';
+    else { const [ny, nm] = addMonths(monthKey(), 1).split('-').map(Number); nefNext = data.wishes[`${ny}-${nm}-1`]?.[emp] === 'NEF'; }
+    if (nefNext && (isWEorHoliday(d, holidays) || !(shift === 'Frueh' || shift === 'Frueh2'))) return false;
     if (wish.includes('KEIN_Frueh') && (shift === 'Frueh' || shift === 'Frueh2' || shift === 'WE_Tag')) return false;
     if (wish.includes('KEIN_Spaet') && shift === 'Spaet') return false;
     if (wish.includes('KEIN_Nacht') && (shift === 'Nacht' || shift === 'WE_Nacht')) return false;
@@ -3199,6 +3219,7 @@ function renderPlan() {
             
             let code = '', cellClass = 'free', title = '';
             if (wish === 'Urlaub') { code = 'U'; cellClass = 'urlaub'; title = 'Urlaub'; }
+            else if (wish === 'NEF') { code = 'NEF'; cellClass = 'rth'; title = 'NEF (Notarzt, keine Arbeitszeit)'; }
             else if (isAbsence(wish)) { code = wish; cellClass = wish === 'RRTH' ? 'rth' : 'urlaub'; title = label(wish); }
             else if (plan[`${d}_AZV_${emp.id}`]) { code = 'AZV'; cellClass = 'azv'; title = 'AZV'; }
             else if (plan[`${d}_RTH_${emp.id}`]) { code = 'RTH'; cellClass = 'rth'; title = `RTH ${rthHours(data.currentYear, data.currentMonth, d, emp.id)} h`; }
@@ -3439,7 +3460,7 @@ function xlCode(empId, d, isWE) {
     const P = data.currentPlan;
     const wish = data.wishes[`${data.currentYear}-${data.currentMonth}-${d}`]?.[empId];
     if (wish === 'Urlaub') return 'U';
-    if (isAbsence(wish)) return wish;
+    if (isOffWish(wish)) return wish;
     if (P[`${d}_AZV_${empId}`]) return 'AZV';
     if (P[`${d}_RTH_${empId}`]) return 'RTH';
     if (isWE) {
@@ -3455,7 +3476,7 @@ function xlCode(empId, d, isWE) {
 
 function xlFill(code, isWE) {
     if (code === 'U' || code === 'N' || code === 'AZV' || code === 'RTH') return XL_COLORS[code];
-    if (code === 'RRTH') return XL_COLORS.RTH;
+    if (code === 'RRTH' || code === 'NEF') return XL_COLORS.RTH;
     if (isAbsence(code)) return XL_COLORS.U;
     return isWE ? XL_COLORS.weekend : null;
 }
@@ -3522,6 +3543,7 @@ function buildPlanSheet() {
         xlCell('K', { fill: XL_COLORS.U }), xlCell('Krank', { align: 'left' }), xlCell(''),
         xlCell('WB', { fill: XL_COLORS.U }), xlCell('Weiterbildung', { align: 'left' }), xlCell(''),
         xlCell('RRTH', { fill: XL_COLORS.RTH }), xlCell('Redundanz-RTH', { align: 'left' }), xlCell(''),
+        xlCell('NEF', { fill: XL_COLORS.RTH }), xlCell('Notarzt', { align: 'left' }), xlCell(''),
         xlCell('', { fill: XL_COLORS.weekend }), xlCell('WE/Feiertag', { align: 'left' })]);
 
     const ws = XLSX.utils.aoa_to_sheet(rows);
@@ -3627,7 +3649,7 @@ function offerLockAfterExport() {
 
 // Welche SP-Expert-Kürzel als welcher Wunsch übernommen werden (weitere folgen)
 const SP_CODE_MAP = {
-    'U': 'Urlaub', 'ZU': 'ZU', 'K': 'K', 'WB': 'WB', 'RRTH': 'RRTH',
+    'U': 'Urlaub', 'ZU': 'ZU', 'K': 'K', 'WB': 'WB', 'RRTH': 'RRTH', 'NEF': 'NEF',
     // IMC-Schichten als Schichtwunsch (HG-Varianten = gleiche Schicht, HG wird ignoriert)
     'ICF': 'Frueh', 'ICFH': 'Frueh', 'ICFK': 'Frueh',
     'ICFL': 'Frueh', 'ICFLH': 'Frueh', 'ICFLK': 'Frueh',   // Wochenende/Feiertag → Tagdienst
@@ -3899,7 +3921,7 @@ function spChangesHtml(changes) {
 function spPlanConflicts(changes) {
     const out = [];
     for (const c of changes) {
-        if (!isAbsence(c.to)) continue;
+        if (!isOffWish(c.to)) continue;
         const plan = data.plans?.[c.mk]?.plan;
         if (!plan) continue;
         const shift = Object.keys(SHIFT_TYPES).find(s => plan[`${c.d}_${s}`] === c.id) || (plan[`${c.d}_RTH_${c.id}`] ? 'RTH' : null);
@@ -3921,7 +3943,7 @@ function spRenderPreview() {
         html += `<div class="info-box"><b>Änderungen:</b> ➕ ${n('neu')} neu · ✏️ ${n('geändert')} geändert · ➖ ${n('entfällt')} entfallen</div>`;
         html += spChangesHtml(p.changes);
         const conf = spPlanConflicts(p.changes);
-        if (conf.length) html += `<div class="info-box" style="color:#92400e">⚠️ Abwesend (Urlaub/ZU/K/WB/RRTH), aber im vorhandenen Plan eingeteilt:<br>${conf.map(c => `${esc(nameOf(c.id))}: ${c.d}. ${spMonthName(c.mk)} – ${label(c.shift)}`).join('<br>')}<br>Plan neu generieren oder diese Tage von Hand ändern.</div>`;
+        if (conf.length) html += `<div class="info-box" style="color:#92400e">⚠️ Abwesend (Urlaub/ZU/K/WB/RRTH/NEF), aber im vorhandenen Plan eingeteilt:<br>${conf.map(c => `${esc(nameOf(c.id))}: ${c.d}. ${spMonthName(c.mk)} – ${label(c.shift)}`).join('<br>')}<br>Plan neu generieren oder diese Tage von Hand ändern.</div>`;
     } else {
         html += `<div class="info-box">✅ Keine Änderungen – alles ist schon auf dem Stand dieses Exports.</div>`;
     }

@@ -4,6 +4,7 @@ function hasAnyAssignment(plan, emp, d) {
     if (plan[`${d}_AZV_${emp}`]) return true;
     if (plan[`${d}_Urlaub_${emp}`]) return true;
     if (plan[`${d}_ABW_${emp}`]) return true;
+    if (plan[`${d}_NEF_${emp}`]) return true;
     if (plan[`${d}_RTH_${emp}`]) return true;
     return false;
 }
@@ -86,7 +87,13 @@ function canWork(emp, d, shift, plan, mustAZV, canSpaetOrAZV, holidays) {
     const dk = `${data.currentYear}-${data.currentMonth}-${d}`;
     const wish = data.wishes[dk]?.[emp] || '';
     
-    if (isAbsence(wish) || wish === 'FREI') return false;
+    if (isOffWish(wish) || wish === 'FREI') return false;
+    // NEF am nächsten Tag (beginnt heute 16:00): Mo–Fr nur Frühdienst, WE/Feiertag gar nichts
+    const dLast = getDaysInMonth(data.currentYear, data.currentMonth);
+    let nefNext;
+    if (d < dLast) nefNext = data.wishes[`${data.currentYear}-${data.currentMonth}-${d + 1}`]?.[emp] === 'NEF';
+    else { const [ny, nm] = addMonths(monthKey(), 1).split('-').map(Number); nefNext = data.wishes[`${ny}-${nm}-1`]?.[emp] === 'NEF'; }
+    if (nefNext && (isWEorHoliday(d, holidays) || !(shift === 'Frueh' || shift === 'Frueh2'))) return false;
     if (wish.includes('KEIN_Frueh') && (shift === 'Frueh' || shift === 'Frueh2' || shift === 'WE_Tag')) return false;
     if (wish.includes('KEIN_Spaet') && shift === 'Spaet') return false;
     if (wish.includes('KEIN_Nacht') && (shift === 'Nacht' || shift === 'WE_Nacht')) return false;

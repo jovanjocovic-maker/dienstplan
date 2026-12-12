@@ -13,7 +13,7 @@
 
 // Welche SP-Expert-Kürzel als welcher Wunsch übernommen werden (weitere folgen)
 const SP_CODE_MAP = {
-    'U': 'Urlaub', 'ZU': 'ZU', 'K': 'K', 'WB': 'WB', 'RRTH': 'RRTH',
+    'U': 'Urlaub', 'ZU': 'ZU', 'K': 'K', 'WB': 'WB', 'RRTH': 'RRTH', 'NEF': 'NEF',
     // IMC-Schichten als Schichtwunsch (HG-Varianten = gleiche Schicht, HG wird ignoriert)
     'ICF': 'Frueh', 'ICFH': 'Frueh', 'ICFK': 'Frueh',
     'ICFL': 'Frueh', 'ICFLH': 'Frueh', 'ICFLK': 'Frueh',   // Wochenende/Feiertag → Tagdienst
@@ -285,7 +285,7 @@ function spChangesHtml(changes) {
 function spPlanConflicts(changes) {
     const out = [];
     for (const c of changes) {
-        if (!isAbsence(c.to)) continue;
+        if (!isOffWish(c.to)) continue;
         const plan = data.plans?.[c.mk]?.plan;
         if (!plan) continue;
         const shift = Object.keys(SHIFT_TYPES).find(s => plan[`${c.d}_${s}`] === c.id) || (plan[`${c.d}_RTH_${c.id}`] ? 'RTH' : null);
@@ -307,7 +307,7 @@ function spRenderPreview() {
         html += `<div class="info-box"><b>Änderungen:</b> ➕ ${n('neu')} neu · ✏️ ${n('geändert')} geändert · ➖ ${n('entfällt')} entfallen</div>`;
         html += spChangesHtml(p.changes);
         const conf = spPlanConflicts(p.changes);
-        if (conf.length) html += `<div class="info-box" style="color:#92400e">⚠️ Abwesend (Urlaub/ZU/K/WB/RRTH), aber im vorhandenen Plan eingeteilt:<br>${conf.map(c => `${esc(nameOf(c.id))}: ${c.d}. ${spMonthName(c.mk)} – ${label(c.shift)}`).join('<br>')}<br>Plan neu generieren oder diese Tage von Hand ändern.</div>`;
+        if (conf.length) html += `<div class="info-box" style="color:#92400e">⚠️ Abwesend (Urlaub/ZU/K/WB/RRTH/NEF), aber im vorhandenen Plan eingeteilt:<br>${conf.map(c => `${esc(nameOf(c.id))}: ${c.d}. ${spMonthName(c.mk)} – ${label(c.shift)}`).join('<br>')}<br>Plan neu generieren oder diese Tage von Hand ändern.</div>`;
     } else {
         html += `<div class="info-box">✅ Keine Änderungen – alles ist schon auf dem Stand dieses Exports.</div>`;
     }

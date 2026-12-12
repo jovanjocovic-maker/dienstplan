@@ -104,7 +104,7 @@ function removeEmployeeFrom(e, mk) {
     const clearPlan = plan => {
         if (!plan) return;
         for (const k of Object.keys(plan)) {
-            const m = k.match(/^(\d+)_(AZV|Urlaub|ABW|RTH)_(.+)$/);
+            const m = k.match(/^(\d+)_(AZV|Urlaub|ABW|NEF|RTH)_(.+)$/);
             if ((m && m[3] === id) || plan[k] === id) delete plan[k];
         }
     };

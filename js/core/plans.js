@@ -50,6 +50,7 @@ function initFreiMinusFrom() {
 // Zählt dieser Tag NICHT zum Soll? (Urlaub/ZU/K/WB/RRTH immer; Frei nur in Monaten vor der Umstellung)
 function wishSkipsTarget(wish, mk) {
     if (isAbsence(wish)) return true;
+    if (wish === 'NEF' && !NEF_MINUS_HOURS) return true;
     return wish === 'FREI' && mk < (data.freiMinusFrom || '0000-00');
 }
 
