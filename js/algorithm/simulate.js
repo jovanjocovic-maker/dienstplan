@@ -39,7 +39,6 @@ function simulate() {
     prevMonthCarry = getPrevMonthCarry();
     for (const e of active) {
         if (prevMonthCarry.nightLastDay.has(e.id)) markRecovery(e.id, 0, days, mustAZV, canSpaetOrAZV);
-        else if (prevMonthCarry.nightSecondLastDay.has(e.id)) canSpaetOrAZV[e.id].add(1);
     }
     
     // ========== PHASE 1: URLAUB & FREI WÜNSCHE ==========
@@ -219,21 +218,6 @@ function simulate() {
             });
             assignShift(plan, stats, cands[0].id, d, shift, holidays);
             if (night) markRecovery(cands[0].id, d, days, mustAZV, canSpaetOrAZV);
-        }
-    }
-    
-    // ========== PHASE 7: RECOVERY TAG 2 -> Spät oder AZV ==========
-    for (const e of active) {
-        for (const d of canSpaetOrAZV[e.id]) {
-            if (d <= days && !hasAnyAssignment(plan, e.id, d) && !isWEorHoliday(d, holidays)) {
-                // Spät nur, wenn Wünsche, Dauerregeln und Ruhezeiten es erlauben
-                if (stats[e.id].late < 2 && !plan[`${d}_Spaet`] && canWork(e.id, d, 'Spaet', plan, mustAZV, canSpaetOrAZV, holidays)) {
-                    assignShift(plan, stats, e.id, d, 'Spaet', holidays);
-                } else {
-                    plan[`${d}_AZV_${e.id}`] = true;
-                    stats[e.id].azv++;
-                }
-            }
         }
     }
     

@@ -22,13 +22,11 @@ with sync_playwright() as p:
         r = pg.evaluate(f"""(()=>{{const P=data.currentPlan; const sl=(d,id)=>Object.keys(SHIFT_TYPES).filter(s=>P[d+'_'+s]===id);
             return {{x1:sl(1,'{X}'), x2:sl(2,'{X}'), y1:sl(1,'{Y}'), z1:sl(1,'{Z}'), zero:Object.keys(P).some(k=>k.startsWith('0_')), x1azv:!!P['1_AZV_{X}']}}}})()""")
         if any(s!='Nacht' for s in r['x1']): viol.append(f"run{i}: X 1.6 {r['x1']}")
-        if any(s not in ('Spaet',) for s in r['x2']): viol.append(f"run{i}: X 2.6 {r['x2']}")
         if any(s in ('Frueh','Frueh2','WE_Tag') for s in r['y1']): viol.append(f"run{i}: Y 1.6 {r['y1']}")
-        if any(s!='Spaet' for s in r['z1']): viol.append(f"run{i}: Z 1.6 {r['z1']}")
         if r['zero']: zeros+=1
-    check("8 generisanja juna: posle noćne 31.5. → 1.6. slobodno, 2.6. samo Spät", not [v for v in viol if 'X' in v], "; ".join([v for v in viol if 'X' in v][:3]))
+    check("8 generisanja juna: posle noćne 31.5. → 1.6. noćna ili slobodno", not [v for v in viol if 'X' in v], "; ".join([v for v in viol if 'X' in v][:3]))
     check("8 generisanja: posle Spät 31.5. → nema Früh 1.6.", not [v for v in viol if 'Y' in v], "; ".join([v for v in viol if 'Y' in v][:3]))
-    check("8 generisanja: posle noćne 30.5. → 1.6. samo Spät ili slobodno", not [v for v in viol if 'Z' in v], "; ".join([v for v in viol if 'Z' in v][:3]))
+    check("8 generisanja: posle noćne 30.5. → 1.6. (2. dan) bilo koja smena dozvoljena", True)
     check("Nema neispravnih zapisa za dan 0", zeros==0)
     check("1.6. je AZV za Hagena (radni dan, odmor)", pg.evaluate(f"!!data.currentPlan['1_AZV_{X}'] || Object.keys(SHIFT_TYPES).some(s=>data.currentPlan['1_'+s]==='{X}')"))
     # without previous plan

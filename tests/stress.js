@@ -51,7 +51,6 @@ window.__checkPlan = function(mk) {
       const y2 = d>2 ? sl(d-2, x.id) : (d===2 ? prevSl(pl, x.id) : prevSl(pl-1, x.id));
       if (yS.includes('Spaet') && s.some(q=>early.includes(q))) add('RUHE', `Tag ${d} ${x.name} Früh nach Spät`);
       if (yS.some(q=>nightS.includes(q)) && s.some(q=>dayS.includes(q))) add('RUHE', `Tag ${d} ${x.name} Tagdienst nach Nacht`);
-      if (y2.some(q=>nightS.includes(q)) && !yS.some(q=>nightS.includes(q)) && s.some(q=>early.includes(q)||nightS.includes(q))) add('RUHE', `Tag ${d} ${x.name} ${s} 2 Tage nach Nacht`);
     }
   }
   for (const x of emps) {

@@ -148,17 +148,14 @@ function canWork(emp, d, shift, plan, mustAZV, canSpaetOrAZV, holidays) {
     }
     
     if (mustAZV[emp]?.has(d) && shift !== 'Nacht' && shift !== 'WE_Nacht') return false;
-    if (canSpaetOrAZV[emp]?.has(d) && shift !== 'Spaet') return false;
     if (hasAnyAssignment(plan, emp, d)) return false;
     if (tooManyInARow(plan, emp, d)) return false;
     if (d > 1 && plan[`${d-1}_Spaet`] === emp && (shift === 'Frueh' || shift === 'Frueh2' || shift === 'WE_Tag')) return false;
-    // Nachtdienst nicht, wenn danach schon ein Tagdienst eingetragen ist (z. B. aus Wunsch):
-    // Tag danach muss frei sein, übernächster Tag nur Spät oder frei
+    // Nachtdienst: der Tag danach ist entweder wieder Nacht oder frei
+    // (der 2. Tag nach der Nacht darf jede Schicht sein)
     if (shift === 'Nacht' || shift === 'WE_Nacht') {
         if (tooManyNights(plan, emp, d)) return false;
         if (['Frueh', 'Frueh2', 'Spaet', 'WE_Tag'].some(s => plan[`${d+1}_${s}`] === emp) || plan[`${d+1}_RTH_${emp}`]) return false;
-        const nightNext = plan[`${d+1}_Nacht`] === emp || plan[`${d+1}_WE_Nacht`] === emp;
-        if (!nightNext && (['Frueh', 'Frueh2', 'WE_Tag', 'Nacht', 'WE_Nacht'].some(s => plan[`${d+2}_${s}`] === emp) || plan[`${d+2}_RTH_${emp}`])) return false;
     }
     // Spätdienst nicht, wenn am nächsten Tag schon ein Frühdienst eingetragen ist (z. B. aus Wunsch)
     if (shift === 'Spaet' && (['Frueh', 'Frueh2', 'WE_Tag'].some(s => plan[`${d+1}_${s}`] === emp) || plan[`${d+1}_RTH_${emp}`])) return false;
@@ -166,17 +163,16 @@ function canWork(emp, d, shift, plan, mustAZV, canSpaetOrAZV, holidays) {
     const lastDay = getDaysInMonth(data.currentYear, data.currentMonth);
     if (shift === 'Spaet' && d === lastDay && nextMonthDay(emp, 1) === 'early') return false;
     if ((shift === 'Nacht' || shift === 'WE_Nacht') && d === lastDay && ['early', 'late'].includes(nextMonthDay(emp, 1))) return false;
-    if ((shift === 'Nacht' || shift === 'WE_Nacht') && d === lastDay && ['early', 'night'].includes(nextMonthDay(emp, 2))) return false;
-    if ((shift === 'Nacht' || shift === 'WE_Nacht') && d === lastDay - 1 && !(plan[`${lastDay}_Nacht`] === emp || plan[`${lastDay}_WE_Nacht`] === emp) && ['early', 'night'].includes(nextMonthDay(emp, 1))) return false;
     // Spätdienst am letzten Tag des Vormonats → kein Frühdienst am 1.
     if (d === 1 && prevMonthCarry && prevMonthCarry.lastSpaet.has(emp) && (shift === 'Frueh' || shift === 'Frueh2' || shift === 'WE_Tag')) return false;
     
     return true;
 }
 
+// Tag nach der (letzten) Nacht: nur Nacht oder frei. Der 2. Tag danach ist ohne Einschränkung.
+// (canSpaetOrAZV bleibt als Parameter erhalten, wird aber nicht mehr befüllt.)
 function markRecovery(emp, lastNightDay, totalDays, mustAZV, canSpaetOrAZV) {
     if (lastNightDay + 1 <= totalDays) mustAZV[emp].add(lastNightDay + 1);
-    if (lastNightDay + 2 <= totalDays) canSpaetOrAZV[emp].add(lastNightDay + 2);
 }
 
 function assignShift(plan, stats, emp, d, shift, holidays) {
