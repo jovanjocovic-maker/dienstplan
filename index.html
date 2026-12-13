@@ -8,17 +8,17 @@
     <meta name="theme-color" content="#1e3a5f">
     <title>Jovans Dienstplaner</title>
     <!-- Keine Internet-Abhängigkeiten: Excel-Bibliothek lokal (SheetJS 0.18.5, Apache-2.0), Systemschriften -->
-    <script src="vendor/xlsx-js-style.min.js?v=16.32"></script>
+    <script src="vendor/xlsx-js-style.min.js?v=16.33"></script>
     <!-- PDF.js 2.16.105 (Apache-2.0): Worker läuft im Hauptthread, damit es auch offline/als Datei funktioniert -->
-    <script src="vendor/pdf.worker.min.js?v=16.32"></script>
-    <script src="vendor/pdf.min.js?v=16.32"></script>
-    <link rel="stylesheet" href="css/style.css?v=16.32">
+    <script src="vendor/pdf.worker.min.js?v=16.33"></script>
+    <script src="vendor/pdf.min.js?v=16.33"></script>
+    <link rel="stylesheet" href="css/style.css?v=16.33">
 </head>
 <body>
     <div id="appBanner" class="app-banner" style="display:none"></div>
     <header class="header">
         <div class="header-top">
-            <h1>📋 Dienstplaner <span id="appVersion" class="app-version">v16.32</span></h1>
+            <h1>📋 Dienstplaner <span id="appVersion" class="app-version">v16.33</span></h1>
             <div class="status-bar"><span id="ghBar"></span></div>
         </div>
         <div class="header-controls">
@@ -46,7 +46,7 @@
             <div id="statsGrid" class="stats-grid"></div>
             <div class="card">
                 <div class="card-title" style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-                    <span>📅 Dienstplan <span id="printMonth" class="print-only"></span> <span id="planLockBadge"></span></span>
+                    <span>📅 Dienstplan <span id="printMonth" class="print-only"></span> <span id="planLockBadge"></span> <span id="planInfo" class="plan-info no-print"></span></span>
                     <button class="btn btn-secondary no-print" style="width:auto;padding:6px 12px;font-size:13px" id="lockMonthBtn" onclick="toggleMonthLock()">🔒 Abschließen</button>
                 </div>
                 <div class="plan-wrapper"><div id="planGrid"></div></div>
@@ -262,30 +262,30 @@
     </div>
 
     <!-- Reihenfolge ist wichtig: core -> ui -> features -> algorithm -> plan -> export -> main -->
-    <script src="js/core/config.js?v=16.32"></script>
-    <script src="js/core/state.js?v=16.32"></script>
-    <script src="js/core/plans.js?v=16.32"></script>
-    <script src="js/core/employees-model.js?v=16.32"></script>
-    <script src="js/core/storage.js?v=16.32"></script>
-    <script src="js/core/crypto.js?v=16.32"></script>
-    <script src="js/core/github-sync.js?v=16.32"></script>
-    <script src="js/core/holidays.js?v=16.32"></script>
-    <script src="js/core/rth.js?v=16.32"></script>
-    <script src="js/core/dates.js?v=16.32"></script>
-    <script src="js/ui/ui.js?v=16.32"></script>
-    <script src="js/features/employees.js?v=16.32"></script>
-    <script src="js/features/profile.js?v=16.32"></script>
-    <script src="js/features/wishes.js?v=16.32"></script>
-    <script src="js/features/rules.js?v=16.32"></script>
-    <script src="js/algorithm/generate.js?v=16.32"></script>
-    <script src="js/algorithm/fairness.js?v=16.32"></script>
-    <script src="js/algorithm/simulate.js?v=16.32"></script>
-    <script src="js/algorithm/constraints.js?v=16.32"></script>
-    <script src="js/plan/render.js?v=16.32"></script>
-    <script src="js/plan/edit.js?v=16.32"></script>
-    <script src="js/plan/stats.js?v=16.32"></script>
-    <script src="js/export/excel.js?v=16.32"></script>
-    <script src="js/import/sp-expert.js?v=16.32"></script>
-    <script src="js/main.js?v=16.32"></script>
+    <script src="js/core/config.js?v=16.33"></script>
+    <script src="js/core/state.js?v=16.33"></script>
+    <script src="js/core/plans.js?v=16.33"></script>
+    <script src="js/core/employees-model.js?v=16.33"></script>
+    <script src="js/core/storage.js?v=16.33"></script>
+    <script src="js/core/crypto.js?v=16.33"></script>
+    <script src="js/core/github-sync.js?v=16.33"></script>
+    <script src="js/core/holidays.js?v=16.33"></script>
+    <script src="js/core/rth.js?v=16.33"></script>
+    <script src="js/core/dates.js?v=16.33"></script>
+    <script src="js/ui/ui.js?v=16.33"></script>
+    <script src="js/features/employees.js?v=16.33"></script>
+    <script src="js/features/profile.js?v=16.33"></script>
+    <script src="js/features/wishes.js?v=16.33"></script>
+    <script src="js/features/rules.js?v=16.33"></script>
+    <script src="js/algorithm/generate.js?v=16.33"></script>
+    <script src="js/algorithm/fairness.js?v=16.33"></script>
+    <script src="js/algorithm/simulate.js?v=16.33"></script>
+    <script src="js/algorithm/constraints.js?v=16.33"></script>
+    <script src="js/plan/render.js?v=16.33"></script>
+    <script src="js/plan/edit.js?v=16.33"></script>
+    <script src="js/plan/stats.js?v=16.33"></script>
+    <script src="js/export/excel.js?v=16.33"></script>
+    <script src="js/import/sp-expert.js?v=16.33"></script>
+    <script src="js/main.js?v=16.33"></script>
 </body>
 </html>

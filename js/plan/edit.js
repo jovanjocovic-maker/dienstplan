@@ -42,7 +42,8 @@ function openEditByEmp(empId, d) {
             <button class="btn btn-secondary" style="width:auto" onclick="saveRthHours('${empId}',${d})">💾 Stunden</button>
             ${manual ? `<button class="btn btn-secondary" style="width:auto" onclick="resetRthHours('${empId}',${d})">↩️</button>` : ''}</div>`;
     }
-    html += `<button class="btn btn-danger" onclick="assignToEmp('${empId}',${d},'')">❌ Entfernen</button></div>`;
+    html += `<button class="btn btn-danger" onclick="assignToEmp('${empId}',${d},'')">❌ Entfernen</button>`;
+    html += `<div class="diag-box">${planCheckInfo(empId, d)}</div></div>`;
     document.getElementById('editOptions').innerHTML = html;
     openModal('editModal');
 }
@@ -84,4 +85,32 @@ function saveRthHours(empId, d) {
 function resetRthHours(empId, d) {
     setRthHours(data.currentYear, data.currentMonth, d, empId, null);
     recalcStats(); saveData(); renderPlan(); openEditByEmp(empId, d); showToast('RTH-Stunden wieder berechnet', 'success');
+}
+
+// Prüfung für einen Tag: warum darf die Person laut Algorithmus (nicht) eingeteilt werden?
+function planCheckInfo(empId, d) {
+    const y = data.currentYear, m = data.currentMonth;
+    const fmt = dt => `${dt.getDate()}.${dt.getMonth() + 1}.`;
+    const wishOf = dt => data.wishes[`${dt.getFullYear()}-${dt.getMonth() + 1}-${dt.getDate()}`]?.[empId] || '–';
+    const lines = [];
+    const wish = data.wishes[`${y}-${m}-${d}`]?.[empId];
+    lines.push(`Wunsch: ${wish ? label(wish) : '–'}`);
+    try {
+        _vwCache = new Map();
+        const vw = vacationWeekendRule(empId, d);
+        const dt = new Date(y, m - 1, d);
+        if (_vwOff(dt)) {
+            let s = dt, e = dt;
+            while (_vwOff(_vwDate(s, -1))) s = _vwDate(s, -1);
+            while (_vwOff(_vwDate(e, 1))) e = _vwDate(e, 1);
+            const b = _vwDate(s, -1), a = _vwDate(e, 1);
+            lines.push(`WE/Feiertag ${fmt(s)}–${fmt(e)}: davor ${fmt(b)} = ${wishOf(b)}, danach ${fmt(a)} = ${wishOf(a)}`);
+        }
+        lines.push(`Wochenende neben Urlaub: ${vw === 'frei' ? '<b>frei (kein Dienst)</b>' : vw === 'nurFrueh' ? '<b>nur Frühdienst</b>' : 'nicht betroffen'}`);
+    } catch (err) {
+        lines.push(`Prüfung fehlgeschlagen: ${esc(String(err))}`);
+    }
+    const inf = data.planInfo?.[monthKey()];
+    lines.push(`Plan: ${inf ? `erstellt ${new Date(inf.at).toLocaleString('de-DE')} mit v${inf.v}` : 'mit älterer Version erstellt'} · App v${APP_VERSION} · ID ${esc(empId)}`);
+    return '🔎 ' + lines.join('<br>');
 }

@@ -31,7 +31,7 @@ const MONTHS = ['Januar','Februar','März','April','Mai','Juni','Juli','August',
 const DAYS = ['Mo','Di','Mi','Do','Fr','Sa','So'];
 
 // Programmversion (wird oben in der Kopfzeile angezeigt)
-const APP_VERSION = '16.32';
+const APP_VERSION = '16.33';
 
 // Abwesenheiten (z. B. aus SP-Expert): an diesem Tag kein Dienst,
 // der Tag zählt nicht zum Soll (keine Minusstunden) – wie Urlaub,

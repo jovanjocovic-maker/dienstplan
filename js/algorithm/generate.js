@@ -45,6 +45,8 @@ function runGeneratePlan(target = { y: data.currentYear, m: data.currentMonth })
             if (best) {
                 data.currentPlan = best.plan;
                 data.currentStats = best.stats;
+                // Wann und mit welcher Version erstellt (Anzeige über dem Plan)
+                (data.planInfo ||= {})[monthKey(target.y, target.m)] = { at: new Date().toISOString(), v: APP_VERSION };
                 saveData(); renderPlan();
                 showToast(`Fertig! Plan für ${label} erstellt`, 'success');
             } else {

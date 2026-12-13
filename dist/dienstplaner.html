@@ -267,13 +267,16 @@ body.app-locked header, body.app-locked main, body.app-locked nav, body.app-lock
 .toast.warning { background: #b45309; }
 
 .app-version { font-size: 0.55em; font-weight: 500; opacity: 0.7; margin-left: 6px; vertical-align: middle; }
+
+.plan-info { font-size: 12px; font-weight: 400; color: var(--text-muted); margin-left: 6px; }
+.diag-box { font-size: 12px; line-height: 1.5; background: #f1f5f9; border-radius: 8px; padding: 8px 10px; color: #334155; }
 </style>
 </head>
 <body>
     <div id="appBanner" class="app-banner" style="display:none"></div>
     <header class="header">
         <div class="header-top">
-            <h1>📋 Dienstplaner <span id="appVersion" class="app-version">v16.32</span></h1>
+            <h1>📋 Dienstplaner <span id="appVersion" class="app-version">v16.33</span></h1>
             <div class="status-bar"><span id="ghBar"></span></div>
         </div>
         <div class="header-controls">
@@ -301,7 +304,7 @@ body.app-locked header, body.app-locked main, body.app-locked nav, body.app-lock
             <div id="statsGrid" class="stats-grid"></div>
             <div class="card">
                 <div class="card-title" style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-                    <span>📅 Dienstplan <span id="printMonth" class="print-only"></span> <span id="planLockBadge"></span></span>
+                    <span>📅 Dienstplan <span id="printMonth" class="print-only"></span> <span id="planLockBadge"></span> <span id="planInfo" class="plan-info no-print"></span></span>
                     <button class="btn btn-secondary no-print" style="width:auto;padding:6px 12px;font-size:13px" id="lockMonthBtn" onclick="toggleMonthLock()">🔒 Abschließen</button>
                 </div>
                 <div class="plan-wrapper"><div id="planGrid"></div></div>
@@ -551,7 +554,7 @@ const MONTHS = ['Januar','Februar','März','April','Mai','Juni','Juli','August',
 const DAYS = ['Mo','Di','Mi','Do','Fr','Sa','So'];
 
 // Programmversion (wird oben in der Kopfzeile angezeigt)
-const APP_VERSION = '16.32';
+const APP_VERSION = '16.33';
 
 // Abwesenheiten (z. B. aus SP-Expert): an diesem Tag kein Dienst,
 // der Tag zählt nicht zum Soll (keine Minusstunden) – wie Urlaub,
@@ -2733,6 +2736,8 @@ function runGeneratePlan(target = { y: data.currentYear, m: data.currentMonth })
             if (best) {
                 data.currentPlan = best.plan;
                 data.currentStats = best.stats;
+                // Wann und mit welcher Version erstellt (Anzeige über dem Plan)
+                (data.planInfo ||= {})[monthKey(target.y, target.m)] = { at: new Date().toISOString(), v: APP_VERSION };
                 saveData(); renderPlan();
                 showToast(`Fertig! Plan für ${label} erstellt`, 'success');
             } else {
@@ -3367,6 +3372,11 @@ function renderPlan() {
     if (badge) badge.innerHTML = locked ? '<span class="badge" style="background:#e2e8f0">🔒 abgeschlossen</span>' : '';
     const lb = document.getElementById('lockMonthBtn');
     if (lb) lb.textContent = locked ? '🔓 Freigeben' : '🔒 Abschließen';
+    const pi = document.getElementById('planInfo');
+    if (pi) {
+        const inf = data.planInfo?.[monthKey()];
+        pi.textContent = inf ? `erstellt ${new Date(inf.at).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · v${inf.v}` : (data.currentPlan ? 'erstellt mit älterer Version' : '');
+    }
     const pm = document.getElementById('printMonth');
     if (pm) pm.textContent = `– ${MONTHS[data.currentMonth - 1]} ${data.currentYear}`;
     if (!data.currentPlan) {
@@ -3527,7 +3537,8 @@ function openEditByEmp(empId, d) {
             <button class="btn btn-secondary" style="width:auto" onclick="saveRthHours('${empId}',${d})">💾 Stunden</button>
             ${manual ? `<button class="btn btn-secondary" style="width:auto" onclick="resetRthHours('${empId}',${d})">↩️</button>` : ''}</div>`;
     }
-    html += `<button class="btn btn-danger" onclick="assignToEmp('${empId}',${d},'')">❌ Entfernen</button></div>`;
+    html += `<button class="btn btn-danger" onclick="assignToEmp('${empId}',${d},'')">❌ Entfernen</button>`;
+    html += `<div class="diag-box">${planCheckInfo(empId, d)}</div></div>`;
     document.getElementById('editOptions').innerHTML = html;
     openModal('editModal');
 }
@@ -3569,6 +3580,34 @@ function saveRthHours(empId, d) {
 function resetRthHours(empId, d) {
     setRthHours(data.currentYear, data.currentMonth, d, empId, null);
     recalcStats(); saveData(); renderPlan(); openEditByEmp(empId, d); showToast('RTH-Stunden wieder berechnet', 'success');
+}
+
+// Prüfung für einen Tag: warum darf die Person laut Algorithmus (nicht) eingeteilt werden?
+function planCheckInfo(empId, d) {
+    const y = data.currentYear, m = data.currentMonth;
+    const fmt = dt => `${dt.getDate()}.${dt.getMonth() + 1}.`;
+    const wishOf = dt => data.wishes[`${dt.getFullYear()}-${dt.getMonth() + 1}-${dt.getDate()}`]?.[empId] || '–';
+    const lines = [];
+    const wish = data.wishes[`${y}-${m}-${d}`]?.[empId];
+    lines.push(`Wunsch: ${wish ? label(wish) : '–'}`);
+    try {
+        _vwCache = new Map();
+        const vw = vacationWeekendRule(empId, d);
+        const dt = new Date(y, m - 1, d);
+        if (_vwOff(dt)) {
+            let s = dt, e = dt;
+            while (_vwOff(_vwDate(s, -1))) s = _vwDate(s, -1);
+            while (_vwOff(_vwDate(e, 1))) e = _vwDate(e, 1);
+            const b = _vwDate(s, -1), a = _vwDate(e, 1);
+            lines.push(`WE/Feiertag ${fmt(s)}–${fmt(e)}: davor ${fmt(b)} = ${wishOf(b)}, danach ${fmt(a)} = ${wishOf(a)}`);
+        }
+        lines.push(`Wochenende neben Urlaub: ${vw === 'frei' ? '<b>frei (kein Dienst)</b>' : vw === 'nurFrueh' ? '<b>nur Frühdienst</b>' : 'nicht betroffen'}`);
+    } catch (err) {
+        lines.push(`Prüfung fehlgeschlagen: ${esc(String(err))}`);
+    }
+    const inf = data.planInfo?.[monthKey()];
+    lines.push(`Plan: ${inf ? `erstellt ${new Date(inf.at).toLocaleString('de-DE')} mit v${inf.v}` : 'mit älterer Version erstellt'} · App v${APP_VERSION} · ID ${esc(empId)}`);
+    return '🔎 ' + lines.join('<br>');
 }
 </script>
     <script>

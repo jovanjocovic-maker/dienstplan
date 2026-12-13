@@ -6,6 +6,11 @@ function renderPlan() {
     if (badge) badge.innerHTML = locked ? '<span class="badge" style="background:#e2e8f0">🔒 abgeschlossen</span>' : '';
     const lb = document.getElementById('lockMonthBtn');
     if (lb) lb.textContent = locked ? '🔓 Freigeben' : '🔒 Abschließen';
+    const pi = document.getElementById('planInfo');
+    if (pi) {
+        const inf = data.planInfo?.[monthKey()];
+        pi.textContent = inf ? `erstellt ${new Date(inf.at).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · v${inf.v}` : (data.currentPlan ? 'erstellt mit älterer Version' : '');
+    }
     const pm = document.getElementById('printMonth');
     if (pm) pm.textContent = `– ${MONTHS[data.currentMonth - 1]} ${data.currentYear}`;
     if (!data.currentPlan) {
