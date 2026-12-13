@@ -30,8 +30,13 @@ const AUTO_LOCK_MINUTES = 15;
 const MONTHS = ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
 const DAYS = ['Mo','Di','Mi','Do','Fr','Sa','So'];
 
+// Zwischen zwei Nachtblöcken sollen mindestens so viele Tage liegen (weiche Regel:
+// der Algorithmus vermeidet kürzere Abstände, nimmt sie aber in Kauf, wenn sonst ein Dienst offen bliebe)
+const NIGHT_BLOCK_MIN_GAP = 4;
+const NIGHT_BLOCK_GAP_PENALTY = 200000;
+
 // Programmversion (wird oben in der Kopfzeile angezeigt)
-const APP_VERSION = '16.33';
+const APP_VERSION = '16.34';
 
 // Abwesenheiten (z. B. aus SP-Expert): an diesem Tag kein Dienst,
 // der Tag zählt nicht zum Soll (keine Minusstunden) – wie Urlaub,

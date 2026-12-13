@@ -171,6 +171,31 @@ function canWork(emp, d, shift, plan, mustAZV, canSpaetOrAZV, holidays) {
 
 // Tag nach der (letzten) Nacht: nur Nacht oder frei. Der 2. Tag danach ist ohne Einschränkung.
 // (canSpaetOrAZV bleibt als Parameter erhalten, wird aber nicht mehr befüllt.)
+// Wie oft liegen bei einer Person zwei Nachtblöcke zu dicht beieinander?
+// (Abstand = freie/Tag-Tage zwischen Ende des einen und Beginn des nächsten Blocks)
+function nightBlockGapCount(plan, emp, days) {
+    const isN = d => plan[`${d}_Nacht`] === emp || plan[`${d}_WE_Nacht`] === emp;
+    let lastEnd = (prevMonthCarry && prevMonthCarry.nightLastDay.has(emp)) ? 0 : null;
+    let count = 0;
+    for (let d = 1; d <= days; d++) {
+        if (isN(d) && !isN(d - 1)) {
+            if (lastEnd !== null && d - lastEnd - 1 < NIGHT_BLOCK_MIN_GAP) count++;
+        }
+        if (isN(d) && !isN(d + 1)) lastEnd = d;
+    }
+    return count;
+}
+
+// Tage seit dem Ende des letzten Nachtblocks vor Tag d (null = keiner)
+function daysSinceNightBlock(plan, emp, d) {
+    if (plan[`${d - 1}_Nacht`] === emp || plan[`${d - 1}_WE_Nacht`] === emp) return null;   // Block geht weiter
+    for (let x = d - 2; x >= Math.max(1, d - NIGHT_BLOCK_MIN_GAP - 1); x--) {
+        if (plan[`${x}_Nacht`] === emp || plan[`${x}_WE_Nacht`] === emp) return d - x - 1;
+    }
+    if (prevMonthCarry && prevMonthCarry.nightLastDay.has(emp) && d - 1 <= NIGHT_BLOCK_MIN_GAP) return d - 1;
+    return null;
+}
+
 function markRecovery(emp, lastNightDay, totalDays, mustAZV, canSpaetOrAZV) {
     if (lastNightDay + 1 <= totalDays) mustAZV[emp].add(lastNightDay + 1);
 }

@@ -109,9 +109,13 @@ window.__checkExtra = function(mk) {
     if (avail < need) { deficit += need - avail; gapOnTightDay += gapsToday; }
   }
   // Spät/Nacht offen, obwohl Früh mit 2 Personen besetzt (sollte nur vorkommen, wenn Regeln es verhindern)
+  // Nachtblöcke mit weniger als 4 Tagen Abstand (unabhängig von der App gezählt)
+  let closeBlocks = 0;
+  for (const e of emps) { const isN = d => P[`${d}_Nacht`]===e.id || P[`${d}_WE_Nacht`]===e.id; let last = null;
+    for (let d = 1; d <= days; d++) { if (isN(d) && !isN(d-1) && last !== null && d - last - 1 < 4) closeBlocks++; if (isN(d) && !isN(d+1)) last = d; } }
   let pullMissed = 0;
   for (let d = 1; d <= days; d++) if (!wk(d) && P[`${d}_Frueh2`] && (!P[`${d}_Spaet`] || !P[`${d}_Nacht`])) pullMissed++;
-  const v = [], stat = { pullMissed, deficit, gapOnTightDay, gapsBy, wishShift: 0, wishShiftOk: 0, vacWE: 0, vacWEworked: 0, perEmp: {} };
+  const v = [], stat = { closeBlocks, pullMissed, deficit, gapOnTightDay, gapsBy, wishShift: 0, wishShiftOk: 0, vacWE: 0, vacWEworked: 0, perEmp: {} };
   const [ny, nm] = addMonths(mk, 1).split('-').map(Number);
   for (const e of emps) {
     const pe = stat.perEmp[e.name] = { nights: 0, we: 0, hol: 0, early: 0, late: 0, xmas: 0 };
@@ -181,6 +185,7 @@ with sync_playwright() as p:
         allv += [f"{mk}: {s}" for s in vs]
         tot["gaps"] += r["gaps"]; tot["faMiss"] += r["faMiss"]
         for g, c in x["stat"]["gapsBy"].items(): tot.setdefault("gapsBy", {}).setdefault(g, 0); tot["gapsBy"][g] += c
+        tot["close"] = tot.get("close", 0) + x["stat"]["closeBlocks"]
         tot["pull"] = tot.get("pull", 0) + x["stat"]["pullMissed"]
         tot["deficit"] = tot.get("deficit", 0) + x["stat"]["deficit"]; tot["tight"] = tot.get("tight", 0) + x["stat"]["gapOnTightDay"]
         for kk in ("wishShift", "wishShiftOk", "vacWE", "vacWEworked"): tot[kk] += x["stat"][kk]
@@ -201,6 +206,7 @@ with sync_playwright() as p:
     print(f"Lücken gesamt {tot['gaps']}, FA fehlt gesamt {tot['faMiss']}, Zeit {round(time.time()-t0)} s")
     for s in allv[:40]: print("  ⚠️", s)
     check("Keine Regelverstöße", not allv, f"{len(allv)} Verstöße")
+    print(f"(Info) Nachtblöcke mit < 4 Tagen Abstand: {tot.get('close')}")
     print(f"(Info) Tage mit offenem Spät/Nacht trotz 2 Personen im Früh: {tot.get('pull')}")
     print(f"(Info) offene Dienste {tot['gaps']}, davon an knappen Tagen {tot.get('tight')}; Früh ohne FA {tot['faMiss']}")
     check("Keine JS-Fehler", not errs, str(errs[:2]))

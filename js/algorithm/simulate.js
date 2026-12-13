@@ -130,7 +130,7 @@ function simulate() {
             if (plan[`${seq.days[i]}_${shift}`]) { i++; continue; }
             
             const maxBlock = Math.min(3, seq.days.length - i);
-            let bestEmp = null, bestSize = 0, bestScore = Infinity;
+            let bestEmp = null, bestSize = 0, bestScore = Infinity, bestGap = false;
             
             for (const e of active) {
                 if (stats[e.id].night >= nl[e.id].max) continue;
@@ -154,8 +154,15 @@ function simulate() {
                     const d0 = seq.days[i];
                     const weLoad = seq.isWE ? (stats[e.id].weekend / fte + (hist[e.id]?.weekendsPerMonth ?? 0) / fte) * 60 : 0;
                     const holLoad = isSpecialDay(data.currentYear, data.currentMonth, d0, holidays) ? ((hist[e.id]?.holidays || 0) + (stats[e.id].hol || 0)) / fte * 300 : 0;
-                    const score = (needsMore ? -1000 : 0) - canDo * 100 + stats[e.id].night * 50 + histN * 30 + weLoad + holLoad + Math.random() * 10;
-                    if (canDo > bestSize || (canDo === bestSize && score < bestScore)) {
+                    // Neuer Block zu kurz nach dem letzten Nachtblock → stark benachteiligen
+                    const since = daysSinceNightBlock(plan, e.id, d0);
+                    const gapPen = since !== null && since < NIGHT_BLOCK_MIN_GAP ? 3000 : 0;
+                    const score = (needsMore ? -1000 : 0) - canDo * 100 + stats[e.id].night * 50 + histN * 30 + weLoad + holLoad + gapPen + Math.random() * 10;
+                    // Ein zu dicht folgender Block zählt wie ein um 1 kürzerer Block
+                    const eff = canDo - (gapPen ? 1 : 0);
+                    const bestEff = bestSize - (bestGap ? 1 : 0);
+                    if (!bestEmp || eff > bestEff || (eff === bestEff && score < bestScore)) {
+                        bestGap = !!gapPen;
                         bestEmp = e; bestSize = canDo; bestScore = score;
                     }
                 }
@@ -302,6 +309,8 @@ function simulate() {
             if (currentType) lastShiftType = currentType;
         }
         score += shiftChanges * 25000; // Hohe Strafe für häufige Schichtwechsel
+        // Nachtblöcke zu dicht hintereinander (z. B. N N – F N N N)
+        score += nightBlockGapCount(plan, e.id, days) * NIGHT_BLOCK_GAP_PENALTY;
     }
     
     return { plan, stats, score };

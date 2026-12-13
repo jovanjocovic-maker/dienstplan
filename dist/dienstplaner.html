@@ -276,7 +276,7 @@ body.app-locked header, body.app-locked main, body.app-locked nav, body.app-lock
     <div id="appBanner" class="app-banner" style="display:none"></div>
     <header class="header">
         <div class="header-top">
-            <h1>📋 Dienstplaner <span id="appVersion" class="app-version">v16.33</span></h1>
+            <h1>📋 Dienstplaner <span id="appVersion" class="app-version">v16.34</span></h1>
             <div class="status-bar"><span id="ghBar"></span></div>
         </div>
         <div class="header-controls">
@@ -553,8 +553,13 @@ const AUTO_LOCK_MINUTES = 15;
 const MONTHS = ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
 const DAYS = ['Mo','Di','Mi','Do','Fr','Sa','So'];
 
+// Zwischen zwei Nachtblöcken sollen mindestens so viele Tage liegen (weiche Regel:
+// der Algorithmus vermeidet kürzere Abstände, nimmt sie aber in Kauf, wenn sonst ein Dienst offen bliebe)
+const NIGHT_BLOCK_MIN_GAP = 4;
+const NIGHT_BLOCK_GAP_PENALTY = 200000;
+
 // Programmversion (wird oben in der Kopfzeile angezeigt)
-const APP_VERSION = '16.33';
+const APP_VERSION = '16.34';
 
 // Abwesenheiten (z. B. aus SP-Expert): an diesem Tag kein Dienst,
 // der Tag zählt nicht zum Soll (keine Minusstunden) – wie Urlaub,
@@ -2984,7 +2989,7 @@ function simulate() {
             if (plan[`${seq.days[i]}_${shift}`]) { i++; continue; }
             
             const maxBlock = Math.min(3, seq.days.length - i);
-            let bestEmp = null, bestSize = 0, bestScore = Infinity;
+            let bestEmp = null, bestSize = 0, bestScore = Infinity, bestGap = false;
             
             for (const e of active) {
                 if (stats[e.id].night >= nl[e.id].max) continue;
@@ -3008,8 +3013,15 @@ function simulate() {
                     const d0 = seq.days[i];
                     const weLoad = seq.isWE ? (stats[e.id].weekend / fte + (hist[e.id]?.weekendsPerMonth ?? 0) / fte) * 60 : 0;
                     const holLoad = isSpecialDay(data.currentYear, data.currentMonth, d0, holidays) ? ((hist[e.id]?.holidays || 0) + (stats[e.id].hol || 0)) / fte * 300 : 0;
-                    const score = (needsMore ? -1000 : 0) - canDo * 100 + stats[e.id].night * 50 + histN * 30 + weLoad + holLoad + Math.random() * 10;
-                    if (canDo > bestSize || (canDo === bestSize && score < bestScore)) {
+                    // Neuer Block zu kurz nach dem letzten Nachtblock → stark benachteiligen
+                    const since = daysSinceNightBlock(plan, e.id, d0);
+                    const gapPen = since !== null && since < NIGHT_BLOCK_MIN_GAP ? 3000 : 0;
+                    const score = (needsMore ? -1000 : 0) - canDo * 100 + stats[e.id].night * 50 + histN * 30 + weLoad + holLoad + gapPen + Math.random() * 10;
+                    // Ein zu dicht folgender Block zählt wie ein um 1 kürzerer Block
+                    const eff = canDo - (gapPen ? 1 : 0);
+                    const bestEff = bestSize - (bestGap ? 1 : 0);
+                    if (!bestEmp || eff > bestEff || (eff === bestEff && score < bestScore)) {
+                        bestGap = !!gapPen;
                         bestEmp = e; bestSize = canDo; bestScore = score;
                     }
                 }
@@ -3156,6 +3168,8 @@ function simulate() {
             if (currentType) lastShiftType = currentType;
         }
         score += shiftChanges * 25000; // Hohe Strafe für häufige Schichtwechsel
+        // Nachtblöcke zu dicht hintereinander (z. B. N N – F N N N)
+        score += nightBlockGapCount(plan, e.id, days) * NIGHT_BLOCK_GAP_PENALTY;
     }
     
     return { plan, stats, score };
@@ -3335,6 +3349,31 @@ function canWork(emp, d, shift, plan, mustAZV, canSpaetOrAZV, holidays) {
 
 // Tag nach der (letzten) Nacht: nur Nacht oder frei. Der 2. Tag danach ist ohne Einschränkung.
 // (canSpaetOrAZV bleibt als Parameter erhalten, wird aber nicht mehr befüllt.)
+// Wie oft liegen bei einer Person zwei Nachtblöcke zu dicht beieinander?
+// (Abstand = freie/Tag-Tage zwischen Ende des einen und Beginn des nächsten Blocks)
+function nightBlockGapCount(plan, emp, days) {
+    const isN = d => plan[`${d}_Nacht`] === emp || plan[`${d}_WE_Nacht`] === emp;
+    let lastEnd = (prevMonthCarry && prevMonthCarry.nightLastDay.has(emp)) ? 0 : null;
+    let count = 0;
+    for (let d = 1; d <= days; d++) {
+        if (isN(d) && !isN(d - 1)) {
+            if (lastEnd !== null && d - lastEnd - 1 < NIGHT_BLOCK_MIN_GAP) count++;
+        }
+        if (isN(d) && !isN(d + 1)) lastEnd = d;
+    }
+    return count;
+}
+
+// Tage seit dem Ende des letzten Nachtblocks vor Tag d (null = keiner)
+function daysSinceNightBlock(plan, emp, d) {
+    if (plan[`${d - 1}_Nacht`] === emp || plan[`${d - 1}_WE_Nacht`] === emp) return null;   // Block geht weiter
+    for (let x = d - 2; x >= Math.max(1, d - NIGHT_BLOCK_MIN_GAP - 1); x--) {
+        if (plan[`${x}_Nacht`] === emp || plan[`${x}_WE_Nacht`] === emp) return d - x - 1;
+    }
+    if (prevMonthCarry && prevMonthCarry.nightLastDay.has(emp) && d - 1 <= NIGHT_BLOCK_MIN_GAP) return d - 1;
+    return null;
+}
+
 function markRecovery(emp, lastNightDay, totalDays, mustAZV, canSpaetOrAZV) {
     if (lastNightDay + 1 <= totalDays) mustAZV[emp].add(lastNightDay + 1);
 }
