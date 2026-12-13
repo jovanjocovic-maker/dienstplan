@@ -265,13 +265,15 @@ body.app-locked header, body.app-locked main, body.app-locked nav, body.app-lock
 }
 
 .toast.warning { background: #b45309; }
+
+.app-version { font-size: 0.55em; font-weight: 500; opacity: 0.7; margin-left: 6px; vertical-align: middle; }
 </style>
 </head>
 <body>
     <div id="appBanner" class="app-banner" style="display:none"></div>
     <header class="header">
         <div class="header-top">
-            <h1>📋 Dienstplaner</h1>
+            <h1>📋 Dienstplaner <span id="appVersion" class="app-version">v16.32</span></h1>
             <div class="status-bar"><span id="ghBar"></span></div>
         </div>
         <div class="header-controls">
@@ -547,6 +549,9 @@ const AUTO_LOCK_MINUTES = 15;
 
 const MONTHS = ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
 const DAYS = ['Mo','Di','Mi','Do','Fr','Sa','So'];
+
+// Programmversion (wird oben in der Kopfzeile angezeigt)
+const APP_VERSION = '16.32';
 
 // Abwesenheiten (z. B. aus SP-Expert): an diesem Tag kein Dienst,
 // der Tag zählt nicht zum Soll (keine Minusstunden) – wie Urlaub,
