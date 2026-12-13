@@ -20,12 +20,13 @@ with sync_playwright() as p:
     check("Noć pre RTH: bez noćne", not any(P.get(f"7_{s}")==K for s in ("Nacht","WE_Nacht")) and not any(P.get(f"11_{s}")==K for s in ("Nacht","WE_Nacht")))
     check("Dan pre RTH: bez Spät", P.get("7_Spaet")!=K and P.get("11_Spaet")!=K)
     h = pg.evaluate("rthHours(2027,6,8,'%s')" % K)
-    check("Jun: RTH sati od 7:00 do zalaska (~14,5 h)", 14 <= h <= 15, f"{h} h")
+    check("RTH radnim danom: 8 h (od 6:30)", h == 8, f"{h} h")
+    check("RTH vikendom: 0 h (12.6. je subota)", pg.evaluate("rthHours(2027,6,12,'%s')" % K) == 0)
     cell = pg.evaluate(f"[...document.querySelectorAll('.plan-table tbody tr')].find(r=>r.cells[0].textContent.startsWith('Katja')).cells[8].textContent")
     check("Ćelija u planu prikazuje 'RTH'", cell=="RTH", cell)
     act0 = pg.evaluate(f"data.currentStats['{K}'].actual")
     pg.evaluate(f"openEditByEmp('{K}',8)"); 
-    check("Klik na RTH: prikazano vreme i sati", "Sonnenaufgang" in pg.inner_text("#editOptions"), pg.inner_text("#editOptions")[:90].replace("\n"," "))
+    check("Klik na RTH: prikazano vreme i sati", "ab 06:30 = 8 h" in pg.inner_text("#editOptions"), pg.inner_text("#editOptions")[:90].replace("\n"," "))
     pg.fill("#rthHoursInput","10"); pg.evaluate(f"saveRthHours('{K}',8)"); pg.wait_for_timeout(100)
     act1 = pg.evaluate(f"data.currentStats['{K}'].actual")
     check("Ručna izmena RTH sati menja statistiku", abs((act0-act1)-(h-10))<0.01, f"{act0} → {act1}")
@@ -46,7 +47,8 @@ with sync_playwright() as p:
     pg.evaluate("closeModal('profileModal')")
     # December short day
     hd = pg.evaluate("rthComputed(2027,12,21)")
-    check("Decembar: RTH od izlaska sunca (~8h)", 7.5 <= hd['hours'] <= 8.25 and hd['start'] > "08:00", str(hd))
+    check("Decembar: RTH od 6:30, 8 h", hd['hours'] == 8 and hd['start'] == "06:30", str(hd))
+    check("Praznik (25.12.): RTH 0 h", pg.evaluate("rthComputed(2027,12,24).hours") == 8 and pg.evaluate("rthComputed(2027,12,27).hours") == 8 and pg.evaluate("rthComputed(2027,10,31).hours") == 0)
     # GitHub safety with rthHours
     pg.evaluate(f"setRthHours(2027,6,9,'{K}',9); saveData()")
     pg.evaluate("ghSettings={owner:'o',repo:'r',path:'daten.json',token:'TESTTOKEN'};ghSaveSettings();ghNewStorage=true;screenLocked=false;openGitHubUnlock()")

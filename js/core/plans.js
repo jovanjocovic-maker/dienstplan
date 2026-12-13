@@ -128,3 +128,44 @@ function guardLocked() {
     if (isMonthLocked()) { showToast(`🔒 ${MONTHS[data.currentMonth - 1]} ${data.currentYear} ist abgeschlossen`, 'error'); return true; }
     return false;
 }
+
+// Abwesenheit (K, Urlaub, ZU, WB, RRTH, NEF …), die nach der Planerstellung eingetragen wird:
+// Person an dem Tag aus dem Plan austragen – der Dienst bleibt offen (manuell besetzen).
+// Keine Minusstunden: der Tag zählt nicht zum Soll (bei NEF siehe NEF_MINUS_HOURS).
+// Nur Monate mit Plan, die nicht abgeschlossen sind. Liefert die ausgetragenen Dienste.
+function applyAbsencesToPlans() {
+    storeCurrentPlan();
+    const removed = [];
+    const touched = [];
+    for (const [mk, entry] of Object.entries(data.plans || {})) {
+        if (!entry || !entry.plan || isMonthLocked(mk)) continue;
+        const [y, m] = mk.split('-').map(Number);
+        const plan = entry.plan;
+        let changed = false;
+        for (let d = 1; d <= getDaysInMonth(y, m); d++) {
+            const wd = data.wishes[`${y}-${m}-${d}`];
+            if (!wd) continue;
+            for (const [id, w] of Object.entries(wd)) {
+                if (!isOffWish(w)) continue;
+                for (const s of Object.keys(SHIFT_TYPES)) {
+                    if (plan[`${d}_${s}`] === id) { delete plan[`${d}_${s}`]; removed.push({ mk, d, id, s }); changed = true; }
+                }
+                if (plan[`${d}_RTH_${id}`]) { delete plan[`${d}_RTH_${id}`]; removed.push({ mk, d, id, s: 'RTH' }); changed = true; }
+                if (plan[`${d}_AZV_${id}`]) { delete plan[`${d}_AZV_${id}`]; changed = true; }
+            }
+        }
+        if (changed) touched.push(mk);
+    }
+    loadCurrentPlan();
+    if (touched.length) {
+        recalcStatsFrom(touched.sort()[0]);
+        if (typeof renderPlan === 'function') renderPlan();
+    }
+    return removed;
+}
+
+function absenceToast(removed) {
+    if (!removed.length) return '';
+    const parts = removed.slice(0, 3).map(r => `${nameOf(r.id)} ${r.d}.${r.mk.split('-')[1].replace(/^0/, '')}. ${label(r.s)}`);
+    return ` · ausgetragen, Dienst offen: ${parts.join(', ')}${removed.length > 3 ? ` (+${removed.length - 3})` : ''}`;
+}

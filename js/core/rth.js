@@ -1,5 +1,9 @@
-// RTH (Rettungshubschrauber) – Dienst von 7:00 (oder Sonnenaufgang, falls später)
-// bis Sonnenuntergang in Leipzig. Stunden können pro Tag manuell überschrieben werden.
+// RTH (Rettungshubschrauber) – Dienstbeginn 6:30, zählt 8 h (Mo–Fr).
+// Am Wochenende/Feiertag zählen die Stunden nicht (0 h).
+// Stunden können pro Tag manuell überschrieben werden.
+// (Sonnenzeiten unten werden nur noch zur Information genutzt.)
+const RTH_START = '06:30';
+const RTH_HOURS_WORKDAY = 8;
 
 const RTH_LAT = 51.3397;   // Leipzig
 const RTH_LON = 12.3731;
@@ -38,10 +42,10 @@ function fmtClock(min) {
 
 // Berechnete RTH-Zeiten für einen Tag
 function rthComputed(y, m, d) {
-    const s = sunTimes(y, m, d);
-    const startMin = Math.max(RTH_EARLIEST_START, s.sunrise);
-    const endMin = s.sunset;
-    return { start: fmtClock(startMin), end: fmtClock(endMin), hours: Math.max(0, Math.round((endMin - startMin) / 60 * 4) / 4) };
+    const dt = new Date(y, m - 1, d);
+    const iso = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    const we = dt.getDay() === 0 || dt.getDay() === 6 || getHolidays(y).has(iso);
+    return { start: RTH_START, end: fmtClock(6.5 * 60 + RTH_HOURS_WORKDAY * 60), hours: we ? 0 : RTH_HOURS_WORKDAY, weekend: we };
 }
 
 // Stunden für einen RTH-Dienst (manuell überschrieben oder berechnet)

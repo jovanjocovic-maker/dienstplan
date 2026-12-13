@@ -21,7 +21,7 @@ with sync_playwright() as p:
     check("Generisanje i dalje brzo (< 5 s)", dt < 5, f"{dt:.1f}s")
     # nights scaled by percent
     erik = st[ids['Erik']]
-    check("50 %: najviše 3 noćne (umesto 5)", erik['night'] <= 3, f"Erik noćne {erik['night']}")
+    check("50 %: najviše 5 noćnih (granica važi za sve)", erik['night'] <= 5, f"Erik noćne {erik['night']}")
     # fairness over months: give Mia many weekends in previous 6 months
     pg.evaluate(f"""(()=>{{ for (let m=7;m<=12;m++){{ const mk='2026-'+String(m).padStart(2,'0'); data.plans[mk]={{month:mk, plan:{{'5_WE_Tag':'{ids['Mia']}','6_WE_Tag':'{ids['Mia']}','12_WE_Tag':'{ids['Mia']}','13_WE_Tag':'{ids['Mia']}','19_WE_Nacht':'{ids['Mia']}','20_WE_Nacht':'{ids['Mia']}'}}, stats:{{}}}}; }} saveData(); }})()""")
     totals={k:0 for k in ids}

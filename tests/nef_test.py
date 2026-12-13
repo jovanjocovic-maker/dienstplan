@@ -123,8 +123,9 @@ with sync_playwright() as p:
     t = pg.inner_text("#spImportResult")
     um = [l for l in t.split("\n") if "nicht zugeordnete" in l]
     check("Import: NEF nicht mehr unter 'nicht zugeordnet'", not any("NEF" in l for l in um), str(um))
-    check("Import: Warnung NEF-Tag im Plan eingeteilt", "im vorhandenen Plan eingeteilt" in t, t[-200:])
+    check("Import: Hinweis NEF-Tag wird aus dem Plan ausgetragen", "aus dem Plan ausgetragen" in t, t[-200:])
     pg.click("text=✅ Übernehmen"); pg.wait_for_timeout(200)
     check("Import: NEF als Wunsch", pg.evaluate(f"data.wishes['2027-2-9']['{a}']") == "NEF")
+    check("Import: NEF-Tag aus dem Plan ausgetragen, Spät offen", pg.evaluate("data.currentPlan['9_Spaet']") is None)
     check("Keine JS-Fehler (Import)", not errs, str(errs[:2]))
 finish()

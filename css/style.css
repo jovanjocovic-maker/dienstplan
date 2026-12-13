@@ -200,3 +200,5 @@ body.app-locked header, body.app-locked main, body.app-locked nav, body.app-lock
     * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
     body.app-locked main { display: none !important; }
 }
+
+.toast.warning { background: #b45309; }

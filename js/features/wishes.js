@@ -63,7 +63,9 @@ function addWish() {
     if (guardWishLocked()) return;
     if (!emp || selectedWishDays.size === 0) { showToast('Tage wählen!', 'error'); return; }
     for (const d of selectedWishDays) { const dk = `${data.currentYear}-${data.currentMonth}-${d}`; if (!data.wishes[dk]) data.wishes[dk] = {}; data.wishes[dk][emp] = type; }
-    selectedWishDays.clear(); saveData(); renderWishes(); showToast('Gespeichert!', 'success');
+    selectedWishDays.clear();
+    const removed = applyAbsencesToPlans();
+    saveData(); renderWishes(); showToast('Gespeichert!' + absenceToast(removed), removed.length ? 'warning' : 'success');
 }
 
 function renderWishList() {
@@ -105,8 +107,9 @@ function addWishRange() {
         }
         cur.setDate(cur.getDate() + 1);
     }
+    const removed = applyAbsencesToPlans();
     saveData(); renderWishes();
-    showToast(`${n} Tage gespeichert (${label(type)})` + (skippedLocked ? ` · ${skippedLocked} Tage in abgeschlossenen Monaten übersprungen` : ''), n ? 'success' : 'error');
+    showToast(`${n} Tage gespeichert (${label(type)})` + (skippedLocked ? ` · ${skippedLocked} Tage in abgeschlossenen Monaten übersprungen` : '') + absenceToast(removed), n ? (removed.length ? 'warning' : 'success') : 'error');
 }
 
 // ---------- Hinweise vor dem Generieren ----------

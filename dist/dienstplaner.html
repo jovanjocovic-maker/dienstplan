@@ -263,6 +263,8 @@ body.app-locked header, body.app-locked main, body.app-locked nav, body.app-lock
     * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
     body.app-locked main { display: none !important; }
 }
+
+.toast.warning { background: #b45309; }
 </style>
 </head>
 <body>
@@ -740,6 +742,47 @@ function guardMonthOrder() {
 function guardLocked() {
     if (isMonthLocked()) { showToast(`🔒 ${MONTHS[data.currentMonth - 1]} ${data.currentYear} ist abgeschlossen`, 'error'); return true; }
     return false;
+}
+
+// Abwesenheit (K, Urlaub, ZU, WB, RRTH, NEF …), die nach der Planerstellung eingetragen wird:
+// Person an dem Tag aus dem Plan austragen – der Dienst bleibt offen (manuell besetzen).
+// Keine Minusstunden: der Tag zählt nicht zum Soll (bei NEF siehe NEF_MINUS_HOURS).
+// Nur Monate mit Plan, die nicht abgeschlossen sind. Liefert die ausgetragenen Dienste.
+function applyAbsencesToPlans() {
+    storeCurrentPlan();
+    const removed = [];
+    const touched = [];
+    for (const [mk, entry] of Object.entries(data.plans || {})) {
+        if (!entry || !entry.plan || isMonthLocked(mk)) continue;
+        const [y, m] = mk.split('-').map(Number);
+        const plan = entry.plan;
+        let changed = false;
+        for (let d = 1; d <= getDaysInMonth(y, m); d++) {
+            const wd = data.wishes[`${y}-${m}-${d}`];
+            if (!wd) continue;
+            for (const [id, w] of Object.entries(wd)) {
+                if (!isOffWish(w)) continue;
+                for (const s of Object.keys(SHIFT_TYPES)) {
+                    if (plan[`${d}_${s}`] === id) { delete plan[`${d}_${s}`]; removed.push({ mk, d, id, s }); changed = true; }
+                }
+                if (plan[`${d}_RTH_${id}`]) { delete plan[`${d}_RTH_${id}`]; removed.push({ mk, d, id, s: 'RTH' }); changed = true; }
+                if (plan[`${d}_AZV_${id}`]) { delete plan[`${d}_AZV_${id}`]; changed = true; }
+            }
+        }
+        if (changed) touched.push(mk);
+    }
+    loadCurrentPlan();
+    if (touched.length) {
+        recalcStatsFrom(touched.sort()[0]);
+        if (typeof renderPlan === 'function') renderPlan();
+    }
+    return removed;
+}
+
+function absenceToast(removed) {
+    if (!removed.length) return '';
+    const parts = removed.slice(0, 3).map(r => `${nameOf(r.id)} ${r.d}.${r.mk.split('-')[1].replace(/^0/, '')}. ${label(r.s)}`);
+    return ` · ausgetragen, Dienst offen: ${parts.join(', ')}${removed.length > 3 ? ` (+${removed.length - 3})` : ''}`;
 }
 </script>
     <script>
@@ -1791,8 +1834,12 @@ function getHolidays(year) {
 }
 </script>
     <script>
-// RTH (Rettungshubschrauber) – Dienst von 7:00 (oder Sonnenaufgang, falls später)
-// bis Sonnenuntergang in Leipzig. Stunden können pro Tag manuell überschrieben werden.
+// RTH (Rettungshubschrauber) – Dienstbeginn 6:30, zählt 8 h (Mo–Fr).
+// Am Wochenende/Feiertag zählen die Stunden nicht (0 h).
+// Stunden können pro Tag manuell überschrieben werden.
+// (Sonnenzeiten unten werden nur noch zur Information genutzt.)
+const RTH_START = '06:30';
+const RTH_HOURS_WORKDAY = 8;
 
 const RTH_LAT = 51.3397;   // Leipzig
 const RTH_LON = 12.3731;
@@ -1831,10 +1878,10 @@ function fmtClock(min) {
 
 // Berechnete RTH-Zeiten für einen Tag
 function rthComputed(y, m, d) {
-    const s = sunTimes(y, m, d);
-    const startMin = Math.max(RTH_EARLIEST_START, s.sunrise);
-    const endMin = s.sunset;
-    return { start: fmtClock(startMin), end: fmtClock(endMin), hours: Math.max(0, Math.round((endMin - startMin) / 60 * 4) / 4) };
+    const dt = new Date(y, m - 1, d);
+    const iso = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    const we = dt.getDay() === 0 || dt.getDay() === 6 || getHolidays(y).has(iso);
+    return { start: RTH_START, end: fmtClock(6.5 * 60 + RTH_HOURS_WORKDAY * 60), hours: we ? 0 : RTH_HOURS_WORKDAY, weekend: we };
 }
 
 // Stunden für einen RTH-Dienst (manuell überschrieben oder berechnet)
@@ -2387,7 +2434,9 @@ function addWish() {
     if (guardWishLocked()) return;
     if (!emp || selectedWishDays.size === 0) { showToast('Tage wählen!', 'error'); return; }
     for (const d of selectedWishDays) { const dk = `${data.currentYear}-${data.currentMonth}-${d}`; if (!data.wishes[dk]) data.wishes[dk] = {}; data.wishes[dk][emp] = type; }
-    selectedWishDays.clear(); saveData(); renderWishes(); showToast('Gespeichert!', 'success');
+    selectedWishDays.clear();
+    const removed = applyAbsencesToPlans();
+    saveData(); renderWishes(); showToast('Gespeichert!' + absenceToast(removed), removed.length ? 'warning' : 'success');
 }
 
 function renderWishList() {
@@ -2429,8 +2478,9 @@ function addWishRange() {
         }
         cur.setDate(cur.getDate() + 1);
     }
+    const removed = applyAbsencesToPlans();
     saveData(); renderWishes();
-    showToast(`${n} Tage gespeichert (${label(type)})` + (skippedLocked ? ` · ${skippedLocked} Tage in abgeschlossenen Monaten übersprungen` : ''), n ? 'success' : 'error');
+    showToast(`${n} Tage gespeichert (${label(type)})` + (skippedLocked ? ` · ${skippedLocked} Tage in abgeschlossenen Monaten übersprungen` : '') + absenceToast(removed), n ? (removed.length ? 'warning' : 'success') : 'error');
 }
 
 // ---------- Hinweise vor dem Generieren ----------
@@ -3487,7 +3537,7 @@ function openEditByEmp(empId, d) {
         const y = data.currentYear, m = data.currentMonth;
         const c = rthComputed(y, m, d);
         const manual = data.rthHours?.[`${y}-${m}-${d}`]?.[empId] !== undefined;
-        html += `<div class="info-box" style="margin:0">RTH ${c.start}–${c.end} (Sonnenaufgang/-untergang Leipzig) = ${c.hours} h${manual ? `<br><b>Manuell: ${rthHours(y, m, d, empId)} h</b>` : ''}</div>
+        html += `<div class="info-box" style="margin:0">RTH ab ${c.start} = ${c.hours} h${c.weekend ? ' (Wochenende/Feiertag: Stunden zählen nicht)' : ''}${manual ? `<br><b>Manuell: ${rthHours(y, m, d, empId)} h</b>` : ''}</div>
             <div style="display:flex;gap:8px"><input type="number" step="0.25" min="0" max="24" class="form-input" id="rthHoursInput" value="${rthHours(y, m, d, empId)}" style="flex:1">
             <button class="btn btn-secondary" style="width:auto" onclick="saveRthHours('${empId}',${d})">💾 Stunden</button>
             ${manual ? `<button class="btn btn-secondary" style="width:auto" onclick="resetRthHours('${empId}',${d})">↩️</button>` : ''}</div>`;
@@ -4109,7 +4159,7 @@ function spRenderPreview() {
         html += `<div class="info-box"><b>Änderungen:</b> ➕ ${n('neu')} neu · ✏️ ${n('geändert')} geändert · ➖ ${n('entfällt')} entfallen</div>`;
         html += spChangesHtml(p.changes);
         const conf = spPlanConflicts(p.changes);
-        if (conf.length) html += `<div class="info-box" style="color:#92400e">⚠️ Abwesend (Urlaub/ZU/K/WB/RRTH/NEF), aber im vorhandenen Plan eingeteilt:<br>${conf.map(c => `${esc(nameOf(c.id))}: ${c.d}. ${spMonthName(c.mk)} – ${label(c.shift)}`).join('<br>')}<br>Plan neu generieren oder diese Tage von Hand ändern.</div>`;
+        if (conf.length) html += `<div class="info-box" style="color:#92400e">⚠️ Abwesend (Urlaub/ZU/K/WB/RRTH/NEF) – wird beim Übernehmen aus dem Plan ausgetragen, Dienst bleibt offen:<br>${conf.map(c => `${esc(nameOf(c.id))}: ${c.d}. ${spMonthName(c.mk)} – ${label(c.shift)}`).join('<br>')}<br>Plan neu generieren oder diese Tage von Hand ändern.</div>`;
     } else {
         html += `<div class="info-box">✅ Keine Änderungen – alles ist schon auf dem Stand dieses Exports.</div>`;
     }
@@ -4140,6 +4190,7 @@ function spApplyImport() {
     for (const mk of p.months) if (!isMonthLocked(mk) && p.exportDate && (!data.spImports[mk] || p.exportDate >= data.spImports[mk] || p.older.includes(mk))) data.spImports[mk] = p.exportDate;
     data.spLastReport = { exportDate: p.exportDate, at: new Date().toISOString(), months: p.months, changes: p.changes, conflicts: spPlanConflicts(p.changes) };
     spImportPreview = null;
+    applyAbsencesToPlans();
     saveData();
     renderWishes();
     spRenderPreview();
@@ -4153,7 +4204,7 @@ function spLastReportHtml() {
     const at = new Date(r.at);
     let html = `<div class="info-box">✅ Letzter Import: Export vom <b>${spFmtDate(r.exportDate)}</b> (${r.months.map(spMonthName).join(', ')}), übernommen am ${at.toLocaleDateString('de-DE')} ${at.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} · ${r.changes.length} Änderungen</div>`;
     if (r.changes.length) html += `<details><summary style="cursor:pointer;font-size:13px;margin-bottom:8px">Geänderte Wünsche anzeigen</summary>${spChangesHtml(r.changes)}</details>`;
-    if (r.conflicts && r.conflicts.length) html += `<div class="info-box" style="color:#92400e">⚠️ Abwesend, aber im Plan eingeteilt:<br>${r.conflicts.map(c => `${esc(nameOf(c.id))}: ${c.d}. ${spMonthName(c.mk)} – ${label(c.shift)}`).join('<br>')}</div>`;
+    if (r.conflicts && r.conflicts.length) html += `<div class="info-box" style="color:#92400e">⚠️ Abwesend – aus dem Plan ausgetragen, Dienst ist offen:<br>${r.conflicts.map(c => `${esc(nameOf(c.id))}: ${c.d}. ${spMonthName(c.mk)} – ${label(c.shift)}`).join('<br>')}</div>`;
     return html;
 }
 </script>

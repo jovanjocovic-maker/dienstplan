@@ -37,7 +37,7 @@ function openEditByEmp(empId, d) {
         const y = data.currentYear, m = data.currentMonth;
         const c = rthComputed(y, m, d);
         const manual = data.rthHours?.[`${y}-${m}-${d}`]?.[empId] !== undefined;
-        html += `<div class="info-box" style="margin:0">RTH ${c.start}–${c.end} (Sonnenaufgang/-untergang Leipzig) = ${c.hours} h${manual ? `<br><b>Manuell: ${rthHours(y, m, d, empId)} h</b>` : ''}</div>
+        html += `<div class="info-box" style="margin:0">RTH ab ${c.start} = ${c.hours} h${c.weekend ? ' (Wochenende/Feiertag: Stunden zählen nicht)' : ''}${manual ? `<br><b>Manuell: ${rthHours(y, m, d, empId)} h</b>` : ''}</div>
             <div style="display:flex;gap:8px"><input type="number" step="0.25" min="0" max="24" class="form-input" id="rthHoursInput" value="${rthHours(y, m, d, empId)}" style="flex:1">
             <button class="btn btn-secondary" style="width:auto" onclick="saveRthHours('${empId}',${d})">💾 Stunden</button>
             ${manual ? `<button class="btn btn-secondary" style="width:auto" onclick="resetRthHours('${empId}',${d})">↩️</button>` : ''}</div>`;

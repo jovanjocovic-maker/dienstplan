@@ -307,7 +307,7 @@ function spRenderPreview() {
         html += `<div class="info-box"><b>Änderungen:</b> ➕ ${n('neu')} neu · ✏️ ${n('geändert')} geändert · ➖ ${n('entfällt')} entfallen</div>`;
         html += spChangesHtml(p.changes);
         const conf = spPlanConflicts(p.changes);
-        if (conf.length) html += `<div class="info-box" style="color:#92400e">⚠️ Abwesend (Urlaub/ZU/K/WB/RRTH/NEF), aber im vorhandenen Plan eingeteilt:<br>${conf.map(c => `${esc(nameOf(c.id))}: ${c.d}. ${spMonthName(c.mk)} – ${label(c.shift)}`).join('<br>')}<br>Plan neu generieren oder diese Tage von Hand ändern.</div>`;
+        if (conf.length) html += `<div class="info-box" style="color:#92400e">⚠️ Abwesend (Urlaub/ZU/K/WB/RRTH/NEF) – wird beim Übernehmen aus dem Plan ausgetragen, Dienst bleibt offen:<br>${conf.map(c => `${esc(nameOf(c.id))}: ${c.d}. ${spMonthName(c.mk)} – ${label(c.shift)}`).join('<br>')}<br>Plan neu generieren oder diese Tage von Hand ändern.</div>`;
     } else {
         html += `<div class="info-box">✅ Keine Änderungen – alles ist schon auf dem Stand dieses Exports.</div>`;
     }
@@ -338,6 +338,7 @@ function spApplyImport() {
     for (const mk of p.months) if (!isMonthLocked(mk) && p.exportDate && (!data.spImports[mk] || p.exportDate >= data.spImports[mk] || p.older.includes(mk))) data.spImports[mk] = p.exportDate;
     data.spLastReport = { exportDate: p.exportDate, at: new Date().toISOString(), months: p.months, changes: p.changes, conflicts: spPlanConflicts(p.changes) };
     spImportPreview = null;
+    applyAbsencesToPlans();
     saveData();
     renderWishes();
     spRenderPreview();
@@ -351,6 +352,6 @@ function spLastReportHtml() {
     const at = new Date(r.at);
     let html = `<div class="info-box">✅ Letzter Import: Export vom <b>${spFmtDate(r.exportDate)}</b> (${r.months.map(spMonthName).join(', ')}), übernommen am ${at.toLocaleDateString('de-DE')} ${at.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} · ${r.changes.length} Änderungen</div>`;
     if (r.changes.length) html += `<details><summary style="cursor:pointer;font-size:13px;margin-bottom:8px">Geänderte Wünsche anzeigen</summary>${spChangesHtml(r.changes)}</details>`;
-    if (r.conflicts && r.conflicts.length) html += `<div class="info-box" style="color:#92400e">⚠️ Abwesend, aber im Plan eingeteilt:<br>${r.conflicts.map(c => `${esc(nameOf(c.id))}: ${c.d}. ${spMonthName(c.mk)} – ${label(c.shift)}`).join('<br>')}</div>`;
+    if (r.conflicts && r.conflicts.length) html += `<div class="info-box" style="color:#92400e">⚠️ Abwesend – aus dem Plan ausgetragen, Dienst ist offen:<br>${r.conflicts.map(c => `${esc(nameOf(c.id))}: ${c.d}. ${spMonthName(c.mk)} – ${label(c.shift)}`).join('<br>')}</div>`;
     return html;
 }
