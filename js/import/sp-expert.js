@@ -13,7 +13,7 @@
 
 // Welche SP-Expert-Kürzel als welcher Wunsch übernommen werden (weitere folgen)
 const SP_CODE_MAP = {
-    'U': 'Urlaub', 'ZU': 'ZU', 'K': 'K', 'WB': 'WB', 'RRTH': 'RRTH', 'NEF': 'NEF',
+    'U': 'Urlaub', 'ZU': 'ZU', 'K': 'K', 'KK': 'K', 'WB': 'WB', 'RRTH': 'RRTH', 'NEF': 'NEF',
     'RTH': 'RTH',
     // Freier Tag mit Minusstunden: FZA = AZV, KD = kein Dienst
     'AZV': 'FREI', 'FZA': 'FREI', 'KD': 'FREI',
@@ -174,14 +174,21 @@ async function spImportFile(input) {
 }
 
 function spBuildPreview(parsed) {
-    const { exportDate, rows } = parsed;
+    const { exportDate } = parsed;
+    // Nur vollständig gedruckte Monate übernehmen (z. B. nicht den einzelnen 1. März am Ende eines Februar-Ausdrucks)
+    const printed = {};         // mk → gedruckte Tage
+    for (const r of parsed.rows) for (const d of r.days) (printed[r.mk] ||= new Set()).add(d);
+    const partial = {};         // { '2027-03': [1] } → wird nicht übernommen
+    for (const [mk, days] of Object.entries(printed)) {
+        const [y, m] = mk.split('-').map(Number);
+        if (days.size < getDaysInMonth(y, m)) partial[mk] = [...days];
+    }
+    const rows = parsed.rows.filter(r => !partial[r.mk]);
     const months = [...new Set(rows.map(r => r.mk))].sort();
     const changes = [];          // { id, mk, d, type: 'neu'|'geändert'|'entfällt', from, to }
     const unmapped = {};
     const matched = new Set();
     const others = new Map();   // nicht erkannte PDF-Namen: normiert → wie im PDF
-    const covered = {};         // mk → Tage, die im PDF gedruckt sind (nur diese werden abgeglichen)
-    for (const r of rows) for (const d of r.days) (covered[r.mk] ||= new Set()).add(d);
     const desiredByEmpMonth = new Map();   // `${id}|${mk}` → Map(d → wish)
 
     for (const r of rows) {
@@ -209,7 +216,6 @@ function spBuildPreview(parsed) {
         }
         // entfällt: früher aus SP-Expert übernommen, jetzt nicht mehr im PDF
         for (let d = 1; d <= getDaysInMonth(y, m); d++) {
-            if (!covered[mk].has(d)) continue;   // Tag nicht im PDF → Wunsch bleibt
             const dk = `${y}-${m}-${d}`;
             const prev = data.spWishes?.[dk]?.[id];
             if (prev && !want.has(d) && data.wishes[dk]?.[id] === prev) changes.push({ id, mk, d, type: 'entfällt', from: prev, to: null });
@@ -223,9 +229,6 @@ function spBuildPreview(parsed) {
         if (e.percent > 0 && !matched.has(e.id) && !missing.includes(e.id)) missing.push(e.id);
     }
     const locked = months.filter(mk => isMonthLocked(mk));
-    // Nur teilweise gedruckte Monate: { '2027-03': [1] }
-    const partial = {};
-    for (const mk of months) { const [y, m] = mk.split('-').map(Number); if (covered[mk].size < getDaysInMonth(y, m)) partial[mk] = [...covered[mk]]; }
     return { parsed, exportDate, months, changes, unmapped, matched: matched.size, others: others.size,
              otherNames: [...others.values()].sort((a, b) => a.localeCompare(b)), missing, older, locked, partial };
 }
@@ -322,10 +325,12 @@ function spPlanHints(changes) {
 function spRenderPreview() {
     const p = spImportPreview, box = document.getElementById('spImportResult');
     if (!p) { box.innerHTML = spLastReportHtml(); return; }
-    let html = `<div class="info-box">📄 Export vom <b>${spFmtDate(p.exportDate)}</b> · ${p.months.map(mk => spMonthName(mk) + (p.partial[mk] ? ` (nur ${spFmtDays(p.partial[mk])})` : '')).join(', ')} · ${p.matched} Mitarbeiter erkannt${p.others ? ` · ${p.others} weitere Personen im PDF (ignoriert)` : ''}</div>`;
+    let html = `<div class="info-box">📄 Export vom <b>${spFmtDate(p.exportDate)}</b> · ${p.months.map(spMonthName).join(', ') || 'kein vollständiger Monat'} · ${p.matched} Mitarbeiter erkannt${p.others ? ` · ${p.others} weitere Personen im PDF (ignoriert)` : ''}</div>`;
     if (p.older.length) {
         html += `<div class="info-box" style="color:var(--danger)">⚠️ Dieser Export ist <b>älter</b> als der zuletzt übernommene (${p.older.map(mk => `${spMonthName(mk)}: ${spFmtDate(data.spImports[mk])}`).join(', ')}). Normalerweise nicht übernehmen.</div>`;
     }
+    const part = Object.keys(p.partial).sort();
+    if (part.length) html += `<div class="info-box">ℹ️ ${part.map(mk => `${spMonthName(mk)} (nur ${spFmtDays(p.partial[mk])})`).join(', ')} unvollständig im PDF – wird nicht übernommen.</div>`;
     if (p.locked.length) html += `<div class="info-box" style="color:#92400e">🔒 ${p.locked.map(spMonthName).join(', ')} abgeschlossen – übersprungen, Wünsche und Plan bleiben unverändert.</div>`;
     if (p.changes.length) {
         const n = t => p.changes.filter(c => c.type === t).length;
@@ -362,7 +367,7 @@ function spApplyImport() {
             (data.spWishes[dk] ||= {})[c.id] = c.to;
         }
     }
-    for (const mk of p.months) if (!isMonthLocked(mk) && !p.partial[mk] && p.exportDate && (!data.spImports[mk] || p.exportDate >= data.spImports[mk] || p.older.includes(mk))) data.spImports[mk] = p.exportDate;
+    for (const mk of p.months) if (!isMonthLocked(mk) && p.exportDate && (!data.spImports[mk] || p.exportDate >= data.spImports[mk] || p.older.includes(mk))) data.spImports[mk] = p.exportDate;
     data.spLastReport = { exportDate: p.exportDate, at: new Date().toISOString(), months: p.months, changes: p.changes, conflicts: spPlanConflicts(p.changes) };
     spImportPreview = null;
     applyAbsencesToPlans();

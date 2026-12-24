@@ -1,6 +1,6 @@
 """
 SP-Expert-Import: RTH, FZA/AZV/KD (= Frei mit Minusstunden) und Seiten mit nur
-einem Teil des Monats (Februar-Ausdruck mit 1. März). Erfundene Namen.
+einem Teil des Monats (Februar-Ausdruck mit 1. März → März wird nicht übernommen), KK = K. Erfundene Namen.
 """
 import json, os, re, tempfile
 from common import *
@@ -21,7 +21,7 @@ def part_html(people):
     return h
 
 P = [("Muster", "Anna", {FEB: {1: 'RTH', 6: 'RTH', 3: 'FZA', 4: 'AZV', 5: 'KD', 13: 'KD'}, MAR: {1: 'FZA'}}),
-     ("Beispiel", "Bernd", {FEB: {9: 'TNEF'}, MAR: {1: 'U'}})]
+     ("Beispiel", "Bernd", {FEB: {17: 'TNEF', 10: 'KK'}, MAR: {1: 'U'}})]
 TEAM = [{"name": n, "percent": 100, "vacation": 30, "role": "FA"} for n in
         ["Muster, Anna", "Beispiel, Bernd", "C, Cora", "D, Dora", "E, Emil", "F, Fritz", "G, Greta"]]
 
@@ -39,15 +39,17 @@ with sync_playwright() as p:
     pg.set_input_files("input[type=file][accept*=pdf]", f)
     pg.wait_for_function("document.getElementById('spImportResult').textContent.includes('Export vom') || document.getElementById('spImportResult').textContent.includes('nicht gelesen')", timeout=30000)
     t = pg.inner_text("#spImportResult")
-    check("Teilmonat angezeigt: März nur 1.", "März 2027 (nur 1.)" in t, t[:120].replace("\n", " "))
+    check("Teilmonat gemeldet: März nicht übernommen", "März 2027 (nur 1.) unvollständig" in t, t[:120].replace("\n", " "))
     check("Unbekanntes Kürzel weiter gemeldet", "TNEF (1)" in t)
-    check("RTH/FZA/AZV/KD nicht mehr unbekannt", not any(f"{c} (1)" in t.split("Noch nicht")[-1] for c in ("RTH", "FZA", "AZV", "KD")))
+    check("RTH/FZA/AZV/KD nicht mehr unbekannt", not any(f"{c} (1)" in t.split("Noch nicht")[-1] for c in ("RTH", "FZA", "AZV", "KD", "KK")))
+    check("Keine März-Änderungen in der Vorschau", not pg.evaluate("spImportPreview.changes.some(c => c.mk === '2027-03')"))
     check("Hinweis: RTH, aber im Plan Früh", "RTH/Frei, aber im vorhandenen Plan eingeteilt" in t and "im Plan Früh" in t)
     pg.click("text=✅ Übernehmen"); pg.wait_for_timeout(200)
     w = lambda k, i: pg.evaluate(f"data.wishes['{k}']?.['{i}'] || null")
     check("RTH am 1. und 6.2.", w('2027-2-1', A) == 'RTH' and w('2027-2-6', A) == 'RTH')
     check("FZA, AZV, KD → Frei", all(w(f'2027-2-{d}', A) == 'FREI' for d in (3, 4, 5, 13)))
-    check("1. März übernommen (FZA ersetzt Urlaub, U neu)", w('2027-3-1', A) == 'FREI' and w('2027-3-1', B) == 'Urlaub')
+    check("KK → K", w('2027-2-10', B) == 'K')
+    check("1. März nicht übernommen (alt bleibt, nichts neu)", w('2027-3-1', A) == 'Urlaub' and w('2027-3-1', B) is None)
     check("10. März nicht im PDF → bleibt", w('2027-3-10', A) == 'Urlaub')
     check("20. Februar im PDF leer → entfällt", w('2027-2-20', A) is None)
     check("Exportdatum nur für vollständigen Monat gemerkt", pg.evaluate("[data.spImports['2027-02']||null, data.spImports['2027-03']||null]") == ['2026-12-24', None])

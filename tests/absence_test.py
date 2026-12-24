@@ -3,7 +3,7 @@ Abwesenheiten ZU (Zusatzurlaub), K (Krank), WB (Weiterbildung), RRTH (Redundanz-
 - kein Dienst an diesen Tagen, kein AZV
 - Tag zählt nicht zum Soll (keine Minusstunden), Urlaubsanspruch bleibt unverändert
 - Anzeige im Plan und im Excel mit eigenem Kürzel
-- SP-Expert-Import übernimmt ZU, K, WB, RRTH (KK bleibt nicht zugeordnet)
+- SP-Expert-Import übernimmt ZU, K, WB, RRTH; KK (Kinderkrank) = K
 - GitHub: keine Namen in den neuen Plan-Schlüsseln
 """
 import json, base64, os, tempfile, shutil
@@ -128,11 +128,11 @@ with sync_playwright() as p:
     pg.set_input_files("input[type=file][accept*=pdf]", f1)
     pg.wait_for_function("!document.getElementById('spImportResult').textContent.includes('wird gelesen')", timeout=30000)
     t = pg.inner_text("#spImportResult")
-    check("Import: KK als nicht zugeordnet gemeldet", "KK (1)" in t, t[-200:])
+    check("Import: KK nicht mehr als unbekannt gemeldet", "KK (1)" not in t, t[-200:])
     pg.click("text=✅ Übernehmen"); pg.wait_for_timeout(200)
     a = pg.evaluate("data.employees[0].id")
     got = pg.evaluate(f"Object.fromEntries(Object.entries(data.wishes).filter(([k,v])=>v['{a}']).map(([k,v])=>[k,v['{a}']]))")
-    want = {"2027-2-2": "ZU", "2027-2-3": "K", "2027-2-4": "WB", "2027-2-5": "RRTH", "2027-2-9": "Urlaub"}
-    check("Import: ZU, K, WB, RRTH, U übernommen", got == want, str(got))
+    want = {"2027-2-2": "ZU", "2027-2-3": "K", "2027-2-4": "WB", "2027-2-5": "RRTH", "2027-2-8": "K", "2027-2-9": "Urlaub"}
+    check("Import: ZU, K, WB, RRTH, U und KK (→ K) übernommen", got == want, str(got))
     check("Keine JS-Fehler (Import)", not errs, str(errs[:2]))
 finish()
