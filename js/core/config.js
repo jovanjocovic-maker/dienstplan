@@ -36,7 +36,7 @@ const NIGHT_BLOCK_MIN_GAP = 4;
 const NIGHT_BLOCK_GAP_PENALTY = 200000;
 
 // Programmversion (wird oben in der Kopfzeile angezeigt)
-const APP_VERSION = '16.34';
+const APP_VERSION = '16.35';
 
 // Abwesenheiten (z. B. aus SP-Expert): an diesem Tag kein Dienst,
 // der Tag zählt nicht zum Soll (keine Minusstunden) – wie Urlaub,

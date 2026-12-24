@@ -53,7 +53,7 @@ js/algorithm/              Algoritam
 
 js/plan/                   Prikaz plana, ručna izmena (bez ograničenja), statistika
 js/export/excel.js         Excel export (boje, fiksirani redovi, list Statistik)
-js/import/sp-expert.js     Import iz SP-Expert PDF-a: noviji izvoz zamenjuje stari, izveštaj promena (za sada U → Urlaub)
+js/import/sp-expert.js     Import iz SP-Expert PDF-a: noviji izvoz zamenjuje stari, izveštaj promena (kodovi: `SP_CODE_MAP`)
 js/main.js                 Start
 
 tools/build.py             Pravi dist/dienstplaner.html
@@ -124,3 +124,4 @@ GitHub se u testovima simulira – ništa se ne šalje na internet.
 - **v16.32** – broj verzije u zaglavlju aplikacije (`APP_VERSION` u `js/core/config.js`). Svi CSS/JS fajlovi se učitavaju sa `?v=verzija`, pa browser (i Safari na iPadu) posle izmene sigurno uzima nove fajlove. `tools/build.py` sam prepisuje verziju u `index.html` – pri novoj verziji menja se samo `APP_VERSION`.
 - **v16.33** – dijagnostika: iznad plana piše kada i kojom verzijom je plan napravljen (`data.planInfo`); u prozoru za izmenu ćelije „🔎“ prikazuje želju, proveru „vikend uz godišnji“ (šta je dan pre/posle bloka) i ID osobe.
 - **v16.34** – blokovi noćnih se ne nižu prebrzo: između dva bloka noćnih iste osobe treba da prođe najmanje 4 dana (meko pravilo – `NIGHT_BLOCK_MIN_GAP`, `NIGHT_BLOCK_GAP_PENALTY` u `config.js`). Algoritam to izbegava pri dodeli noćnih i u oceni plana, ali prihvata ako bi inače smena ostala prazna. Godišnja simulacija: ovakvih slučajeva 40–60 % manje, broj praznih mesta isti.
+- **v16.35** – SP-import preuzima i **RTH** → RTH i **FZA, AZV, KD** (kein Dienst) → „Frei (AZV)“ (minus sati). Stranica sa samo delom meseca (npr. samo 1. mart) više se ne preskače; dani kojih nema u PDF-u ostaju netaknuti, a datum izvoza se za takav mesec ne pamti. Upozorenje ako je u postojećem planu na dan RTH/Frei druga smena. Test: `tests/sp_codes_test.py`.

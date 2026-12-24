@@ -35,7 +35,7 @@ def make_pdf(b, html, path):
     pg = b.new_page(); pg.set_content(html); pg.pdf(path=path, width='1150px', height='600px', print_background=True); pg.close()
 
 FEB, MAR = (2027, 2), (2027, 3)
-V1 = [("Muster", "Anna", {FEB: {8: 'U', 9: 'U', 10: 'U', 20: 'RTH'}, MAR: {1: 'U'}}),
+V1 = [("Muster", "Anna", {FEB: {8: 'U', 9: 'U', 10: 'U', 20: 'KK'}, MAR: {1: 'U'}}),
       ("Beispiel", "Bernd", {FEB: {15: 'U', 16: 'U', 17: 'FZA'}}),
       ("da Silva Ferre", "Clara", {MAR: {29: 'U', 30: 'U', 31: 'U'}}),   # im PDF abgeschnitten
       ("Fremd", "Person", {FEB: {1: 'U'}})]                               # nicht im Team
@@ -73,7 +73,7 @@ with sync_playwright() as p:
     check("Exportdatum erkannt", "Export vom 09.12.2026" in t, t.split("\n")[0][:80])
     check("3 Mitarbeiter erkannt (Titel ignoriert, abgeschnittener Name per Anfang)", "3 Mitarbeiter erkannt" in t)
     check("Fehlender Mitarbeiter gemeldet", "Fehlt, Felix" in t)
-    check("Nicht zugeordnete Kürzel gemeldet (RTH, FZA)", "RTH (1)" in t and "FZA (1)" in t)
+    check("Nicht zugeordnetes Kürzel gemeldet (KK)", "KK (1)" in t)
     pg.click("text=✅ Übernehmen"); pg.wait_for_timeout(200)
     check("Urlaub Muster richtig", U("Muster, Anna") == sorted(["2027-2-8", "2027-2-9", "2027-2-10", "2027-3-1"]), str(U("Muster, Anna")))
     check("Urlaub mit Titel-Namen richtig", U("Beispiel, Bernd, Dr. med.") == sorted(["2027-2-15", "2027-2-16"]))

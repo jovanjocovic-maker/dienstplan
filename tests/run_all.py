@@ -7,7 +7,7 @@ import subprocess, sys, time
 from pathlib import Path
 T = Path(__file__).resolve().parent
 TESTS = ["algo_test.py", "carry_test.py", "month_test.py", "profile_test.py", "fair_test.py", "rth_test.py",
-         "feature_test.py", "lock_test.py", "conflict_test.py", "team_keep_test.py", "sp_import_test.py", "absence_test.py", "shift_wish_test.py", "nef_test.py", "vacation_weekend_test.py", "pull_test.py", "late_absence_test.py", "upgrade_test.py", "stress_ui.py"]
+         "feature_test.py", "lock_test.py", "conflict_test.py", "team_keep_test.py", "sp_import_test.py", "sp_codes_test.py", "absence_test.py", "shift_wish_test.py", "nef_test.py", "vacation_weekend_test.py", "pull_test.py", "late_absence_test.py", "upgrade_test.py", "stress_ui.py"]
 if "--stress" in sys.argv:
     TESTS += ["stress_algorithm.py 2026", "stress_algorithm.py 7", "stress_algorithm.py 99", "year_stress.py 1 2027", "year_stress.py 3 2027"]
 failed = []

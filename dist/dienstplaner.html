@@ -276,7 +276,7 @@ body.app-locked header, body.app-locked main, body.app-locked nav, body.app-lock
     <div id="appBanner" class="app-banner" style="display:none"></div>
     <header class="header">
         <div class="header-top">
-            <h1>📋 Dienstplaner <span id="appVersion" class="app-version">v16.34</span></h1>
+            <h1>📋 Dienstplaner <span id="appVersion" class="app-version">v16.35</span></h1>
             <div class="status-bar"><span id="ghBar"></span></div>
         </div>
         <div class="header-controls">
@@ -559,7 +559,7 @@ const NIGHT_BLOCK_MIN_GAP = 4;
 const NIGHT_BLOCK_GAP_PENALTY = 200000;
 
 // Programmversion (wird oben in der Kopfzeile angezeigt)
-const APP_VERSION = '16.34';
+const APP_VERSION = '16.35';
 
 // Abwesenheiten (z. B. aus SP-Expert): an diesem Tag kein Dienst,
 // der Tag zählt nicht zum Soll (keine Minusstunden) – wie Urlaub,
@@ -3929,6 +3929,9 @@ function offerLockAfterExport() {
 // Welche SP-Expert-Kürzel als welcher Wunsch übernommen werden (weitere folgen)
 const SP_CODE_MAP = {
     'U': 'Urlaub', 'ZU': 'ZU', 'K': 'K', 'WB': 'WB', 'RRTH': 'RRTH', 'NEF': 'NEF',
+    'RTH': 'RTH',
+    // Freier Tag mit Minusstunden: FZA = AZV, KD = kein Dienst
+    'AZV': 'FREI', 'FZA': 'FREI', 'KD': 'FREI',
     // IMC-Schichten als Schichtwunsch (HG-Varianten = gleiche Schicht, HG wird ignoriert)
     'ICF': 'Frueh', 'ICFH': 'Frueh', 'ICFK': 'Frueh',
     'ICFL': 'Frueh', 'ICFLH': 'Frueh', 'ICFLK': 'Frueh',   // Wochenende/Feiertag → Tagdienst
@@ -3982,7 +3985,8 @@ function spFindEmployee(row, emps) {
     return flex.length === 1 ? flex[0] : null;
 }
 
-// PDF lesen → { exportDate: '2026-12-09', rows: [{ name, surname, first, mk: '2027-02', codes: { 15: 'U', … } }] }
+// PDF lesen → { exportDate: '2026-12-09', rows: [{ name, surname, first, mk: '2027-02', codes: { 15: 'U', … }, days: [1, 2, …] }] }
+// days = Tage, die auf der Seite gedruckt sind (z. B. nur der 1. März am Ende eines Februar-Ausdrucks)
 async function spParsePdf(arrayBuffer) {
     if (typeof pdfjsLib === 'undefined') throw new Error('PDF-Bibliothek fehlt');
     // Sicherheit: keine Ausführung von Code aus Schriften im PDF
@@ -4006,19 +4010,21 @@ async function spParsePdf(arrayBuffer) {
         }
 
         // Monat und Jahr
-        let mk = null;
+        let mk = null, monthTop = 0;
         for (const it of items) {
             const m = it.s.match(new RegExp(`^(${SP_MONTHS.join('|')})\\s+(\\d{4})$`));
-            if (m) { mk = `${m[2]}-${String(SP_MONTHS.indexOf(m[1]) + 1).padStart(2, '0')}`; break; }
+            if (m) { mk = `${m[2]}-${String(SP_MONTHS.indexOf(m[1]) + 1).padStart(2, '0')}`; monthTop = it.top; break; }
         }
         if (!mk) continue;
 
-        // Tagesköpfe: Zahlen 1–31 im Kopfbereich (über der ersten Datenzeile)
-        const dataTop = Math.min(...items.filter(i => i.s === '/').map(i => i.top), Infinity);
-        const dayHeads = items.filter(i => /^\d{1,2}$/.test(i.s) && i.top < dataTop && +i.s >= 1 && +i.s <= 31);
+        // Kopf: Tageszahlen 1–31 auf Höhe des Monats, direkt darunter die Wochentage; danach beginnen die Daten
+        const wdTops = items.filter(i => /^(Mon|Die|Mit|Don|Fre|Sam|Son)$/.test(i.s) && i.top > monthTop && i.top < monthTop + 30).map(i => i.top);
+        if (!wdTops.length) continue;
+        const dataTop = Math.min(...wdTops) + 4;
+        const dayHeads = items.filter(i => /^\d{1,2}$/.test(i.s) && Math.abs(i.top - monthTop) <= 5 && +i.s >= 1 && +i.s <= 31);
         const dayX = new Map();
         for (const it of dayHeads) if (!dayX.has(+it.s)) dayX.set(+it.s, it.x + it.w / 2);
-        if (dayX.size < 28) continue;
+        if (!dayX.size) continue;
         const firstDayX = Math.min(...[...dayX.values()]) - 14;
 
         // Zeilen nach Höhe gruppieren
@@ -4049,7 +4055,7 @@ async function spParsePdf(arrayBuffer) {
                 for (const [d, x] of dayX) { const dd = Math.abs(x - cx); if (dd < dist) { dist = dd; best = d; } }
                 if (best !== null && dist < 14 && c.s !== '/') codes[best] = c.s;
             }
-            rows.push({ name: `${ln.label}${first ? ', ' + first : ''}`, surname: ln.label, first, mk, codes });
+            rows.push({ name: `${ln.label}${first ? ', ' + first : ''}`, surname: ln.label, first, mk, codes, days: [...dayX.keys()] });
         }
     }
     return { exportDate, rows };
@@ -4089,6 +4095,8 @@ function spBuildPreview(parsed) {
     const unmapped = {};
     const matched = new Set();
     const others = new Map();   // nicht erkannte PDF-Namen: normiert → wie im PDF
+    const covered = {};         // mk → Tage, die im PDF gedruckt sind (nur diese werden abgeglichen)
+    for (const r of rows) for (const d of r.days) (covered[r.mk] ||= new Set()).add(d);
     const desiredByEmpMonth = new Map();   // `${id}|${mk}` → Map(d → wish)
 
     for (const r of rows) {
@@ -4116,6 +4124,7 @@ function spBuildPreview(parsed) {
         }
         // entfällt: früher aus SP-Expert übernommen, jetzt nicht mehr im PDF
         for (let d = 1; d <= getDaysInMonth(y, m); d++) {
+            if (!covered[mk].has(d)) continue;   // Tag nicht im PDF → Wunsch bleibt
             const dk = `${y}-${m}-${d}`;
             const prev = data.spWishes?.[dk]?.[id];
             if (prev && !want.has(d) && data.wishes[dk]?.[id] === prev) changes.push({ id, mk, d, type: 'entfällt', from: prev, to: null });
@@ -4129,8 +4138,11 @@ function spBuildPreview(parsed) {
         if (e.percent > 0 && !matched.has(e.id) && !missing.includes(e.id)) missing.push(e.id);
     }
     const locked = months.filter(mk => isMonthLocked(mk));
+    // Nur teilweise gedruckte Monate: { '2027-03': [1] }
+    const partial = {};
+    for (const mk of months) { const [y, m] = mk.split('-').map(Number); if (covered[mk].size < getDaysInMonth(y, m)) partial[mk] = [...covered[mk]]; }
     return { parsed, exportDate, months, changes, unmapped, matched: matched.size, others: others.size,
-             otherNames: [...others.values()].sort((a, b) => a.localeCompare(b)), missing, older, locked };
+             otherNames: [...others.values()].sort((a, b) => a.localeCompare(b)), missing, older, locked, partial };
 }
 
 // Von Hand zuordnen: Teammitglied ↔ Name im PDF (wird beim Mitarbeiter gemerkt, verschlüsselt gespeichert)
@@ -4209,10 +4221,23 @@ function spPlanConflicts(changes) {
     return out;
 }
 
+// RTH/Frei laut Import, aber im vorhandenen Plan steht an dem Tag ein anderer Dienst (Plan wird nicht geändert)
+function spPlanHints(changes) {
+    const out = [];
+    for (const c of changes) {
+        if (c.to !== 'RTH' && c.to !== 'FREI') continue;
+        const plan = data.plans?.[c.mk]?.plan;
+        if (!plan) continue;
+        const shift = Object.keys(SHIFT_TYPES).find(s => plan[`${c.d}_${s}`] === c.id) || (c.to === 'FREI' && plan[`${c.d}_RTH_${c.id}`] ? 'RTH' : null);
+        if (shift) out.push({ ...c, shift });
+    }
+    return out;
+}
+
 function spRenderPreview() {
     const p = spImportPreview, box = document.getElementById('spImportResult');
     if (!p) { box.innerHTML = spLastReportHtml(); return; }
-    let html = `<div class="info-box">📄 Export vom <b>${spFmtDate(p.exportDate)}</b> · ${p.months.map(spMonthName).join(', ')} · ${p.matched} Mitarbeiter erkannt${p.others ? ` · ${p.others} weitere Personen im PDF (ignoriert)` : ''}</div>`;
+    let html = `<div class="info-box">📄 Export vom <b>${spFmtDate(p.exportDate)}</b> · ${p.months.map(mk => spMonthName(mk) + (p.partial[mk] ? ` (nur ${spFmtDays(p.partial[mk])})` : '')).join(', ')} · ${p.matched} Mitarbeiter erkannt${p.others ? ` · ${p.others} weitere Personen im PDF (ignoriert)` : ''}</div>`;
     if (p.older.length) {
         html += `<div class="info-box" style="color:var(--danger)">⚠️ Dieser Export ist <b>älter</b> als der zuletzt übernommene (${p.older.map(mk => `${spMonthName(mk)}: ${spFmtDate(data.spImports[mk])}`).join(', ')}). Normalerweise nicht übernehmen.</div>`;
     }
@@ -4223,6 +4248,8 @@ function spRenderPreview() {
         html += spChangesHtml(p.changes);
         const conf = spPlanConflicts(p.changes);
         if (conf.length) html += `<div class="info-box" style="color:#92400e">⚠️ Abwesend (Urlaub/ZU/K/WB/RRTH/NEF) – wird beim Übernehmen aus dem Plan ausgetragen, Dienst bleibt offen:<br>${conf.map(c => `${esc(nameOf(c.id))}: ${c.d}. ${spMonthName(c.mk)} – ${label(c.shift)}`).join('<br>')}<br>Plan neu generieren oder diese Tage von Hand ändern.</div>`;
+        const hints = spPlanHints(p.changes);
+        if (hints.length) html += `<div class="info-box" style="color:#92400e">⚠️ RTH/Frei, aber im vorhandenen Plan eingeteilt – der Plan ändert sich dadurch nicht:<br>${hints.map(c => `${esc(nameOf(c.id))}: ${c.d}. ${spMonthName(c.mk)} – ${label(c.to)}, im Plan ${label(c.shift)}`).join('<br>')}<br>Plan neu generieren oder diese Tage von Hand ändern.</div>`;
     } else {
         html += `<div class="info-box">✅ Keine Änderungen – alles ist schon auf dem Stand dieses Exports.</div>`;
     }
@@ -4250,7 +4277,7 @@ function spApplyImport() {
             (data.spWishes[dk] ||= {})[c.id] = c.to;
         }
     }
-    for (const mk of p.months) if (!isMonthLocked(mk) && p.exportDate && (!data.spImports[mk] || p.exportDate >= data.spImports[mk] || p.older.includes(mk))) data.spImports[mk] = p.exportDate;
+    for (const mk of p.months) if (!isMonthLocked(mk) && !p.partial[mk] && p.exportDate && (!data.spImports[mk] || p.exportDate >= data.spImports[mk] || p.older.includes(mk))) data.spImports[mk] = p.exportDate;
     data.spLastReport = { exportDate: p.exportDate, at: new Date().toISOString(), months: p.months, changes: p.changes, conflicts: spPlanConflicts(p.changes) };
     spImportPreview = null;
     applyAbsencesToPlans();
