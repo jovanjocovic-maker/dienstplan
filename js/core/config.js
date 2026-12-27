@@ -28,6 +28,8 @@ const MIN_FREE_WEEKENDS = 1;
 // § 7 Abs. 5 – höchstens 4 Zwölf-Stunden-Schichten in Folge und 8 in zwei Wochen
 const MAX_LONG_SHIFTS_IN_ROW = 4;
 const MAX_LONG_SHIFTS_IN_14 = 8;
+// § 3 ArbZG – im Schnitt höchstens 48 h pro Woche (Ausgleich innerhalb von 24 Wochen)
+const MAX_AVG_WEEK_HOURS = 48;
 // Bewertung im Algorithmus (kleiner als ein offener Dienst = 1.000.000)
 const LONG_RUN_PENALTY = 150000;         // pro Tag über MAX_CONSECUTIVE_WORKDAYS
 const NO_FREE_WEEKEND_PENALTY = 800000;
@@ -50,7 +52,7 @@ const NIGHT_BLOCK_MIN_GAP = 4;
 const NIGHT_BLOCK_GAP_PENALTY = 200000;
 
 // Programmversion (wird oben in der Kopfzeile angezeigt)
-const APP_VERSION = '16.37';
+const APP_VERSION = '16.38';
 
 // Abwesenheiten (z. B. aus SP-Expert): an diesem Tag kein Dienst,
 // der Tag zählt nicht zum Soll (keine Minusstunden) – wie Urlaub,

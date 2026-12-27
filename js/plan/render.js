@@ -79,7 +79,17 @@ function renderPlan() {
                     else if (plan[`${d}_Nacht`] === emp.id) { code = 'N'; cellClass = 'night'; title = 'Nachtdienst'; }
                 }
             }
-            html += `<td class="plan-cell ${cellClass}" onclick="openEditByEmp('${emp.id}',${d})" title="${title}">${code}</td>`;
+            // Wunsch / Dauerregel markieren; Dienst trotz Abwesenheit sichtbar machen
+            const ws = wishStatus(emp.id, d);
+            if (ws) {
+                if (ws.absent && ws.actual) {
+                    code = `${{ early: plan[`${d}_RTH_${emp.id}`] ? 'RTH' : 'F', late: 'S', night: 'N' }[ws.actual]}<small>/${code}</small>`;
+                    title = `Dienst trotz ${title}`;
+                }
+                cellClass += ws.broken ? ' wish-broken' : ' wish';
+                title = `${title ? title + ' – ' : ''}${ws.broken ? 'Wunsch nicht erfüllt' : 'Wunsch'}: ${ws.text}`;
+            }
+            html += `<td class="plan-cell ${cellClass}" onclick="openEditByEmp('${emp.id}',${d})" title="${esc(title)}">${code}</td>`;
         }
         html += '</tr>';
     }

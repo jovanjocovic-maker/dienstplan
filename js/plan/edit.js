@@ -3,8 +3,6 @@ function openEditByEmp(empId, d) {
     if (guardLocked()) return;
     const plan = data.currentPlan || {};
     const isWE = isWEorHoliday(d, getHolidays(data.currentYear));
-    const dk = `${data.currentYear}-${data.currentMonth}-${d}`;
-    const wish = data.wishes[dk]?.[empId];
     
     document.getElementById('editTitle').textContent = `${nameOf(empId)} – Tag ${d}`;
     
@@ -20,9 +18,11 @@ function openEditByEmp(empId, d) {
         else if (plan[`${d}_Nacht`] === empId) currentShift = 'Nacht';
     }
     
-    document.getElementById('editInfo').textContent = currentShift ? `Aktuell: ${label(currentShift)}` : (wish ? `Wunsch: ${label(wish)}` : 'Keine Zuweisung');
+    document.getElementById('editInfo').textContent = currentShift ? `Aktuell: ${label(currentShift)}` : 'Keine Zuweisung';
     
     let html = '<div style="display:flex;flex-direction:column;gap:8px">';
+    const ws = wishStatus(empId, d);
+    if (ws) html += `<div class="wish-note${ws.broken ? ' broken' : ''}">${ws.broken ? '❗ Nicht erfüllt' : '★ Wunsch'}: <b>${esc(ws.text)}</b></div>`;
     if (isWE) {
         html += `<button class="btn ${currentShift === 'WE_Tag' ? 'btn-primary' : 'btn-secondary'}" onclick="assignToEmp('${empId}',${d},'WE_Tag')">🌅 Tagdienst (F)</button>`;
         html += `<button class="btn ${currentShift === 'WE_Nacht' ? 'btn-primary' : 'btn-secondary'}" onclick="assignToEmp('${empId}',${d},'WE_Nacht')">🌙 Nachtdienst (N)</button>`;
@@ -48,36 +48,41 @@ function openEditByEmp(empId, d) {
     openModal('editModal');
 }
 
-function assignToEmp(empId, d, shift) {
+// force = true: Warnung wurde bestätigt
+function assignToEmp(empId, d, shift, force = false) {
     if (guardLocked()) return;
     if (!data.currentPlan) data.currentPlan = {};
-    const hintsBefore = new Set(planViolations(empId).map(v => v.text));
+    const before = data.currentPlan;
+    const plan = { ...before };   // erst prüfen, dann übernehmen
     const isWE = isWEorHoliday(d, getHolidays(data.currentYear));
     const allShifts = isWE ? ['WE_Tag', 'WE_Nacht'] : ['Frueh', 'Frueh2', 'Spaet', 'Nacht'];
-    for (const s of allShifts) if (data.currentPlan[`${d}_${s}`] === empId) delete data.currentPlan[`${d}_${s}`];
-    delete data.currentPlan[`${d}_AZV_${empId}`];
-    delete data.currentPlan[`${d}_RTH_${empId}`];
+    for (const s of allShifts) if (plan[`${d}_${s}`] === empId) delete plan[`${d}_${s}`];
+    delete plan[`${d}_AZV_${empId}`];
+    delete plan[`${d}_RTH_${empId}`];
 
-    let msg = 'Geändert!';
+    let msg = 'Geändert!', replacedId = null;
     if (shift === 'Frueh') {
         // Frühdienst hat 2 Plätze: freien Platz nehmen, sonst Platz 2 ersetzen
-        const slot = !data.currentPlan[`${d}_Frueh`] ? 'Frueh' : !data.currentPlan[`${d}_Frueh2`] ? 'Frueh2' : 'Frueh2';
-        const replaced = data.currentPlan[`${d}_${slot}`];
+        const slot = !plan[`${d}_Frueh`] ? 'Frueh' : !plan[`${d}_Frueh2`] ? 'Frueh2' : 'Frueh2';
+        const replaced = plan[`${d}_${slot}`];
+        if (replaced) replacedId = replaced;
         if (replaced) msg = `Geändert – ${nameOf(replaced)} aus dem Frühdienst genommen`;
-        data.currentPlan[`${d}_${slot}`] = empId;
-    } else if (shift === 'AZV') data.currentPlan[`${d}_AZV_${empId}`] = true;
-    else if (shift === 'RTH') data.currentPlan[`${d}_RTH_${empId}`] = true;
+        plan[`${d}_${slot}`] = empId;
+    } else if (shift === 'AZV') plan[`${d}_AZV_${empId}`] = true;
+    else if (shift === 'RTH') plan[`${d}_RTH_${empId}`] = true;
     else if (shift) {
-        const replaced = data.currentPlan[`${d}_${shift}`];
+        const replaced = plan[`${d}_${shift}`];
+        if (replaced && replaced !== empId) replacedId = replaced;
         if (replaced && replaced !== empId) msg = `Geändert – ${nameOf(replaced)} ersetzt`;
-        data.currentPlan[`${d}_${shift}`] = empId;
+        plan[`${d}_${shift}`] = empId;
     }
 
-    recalcStats(); saveData(); closeModal('editModal'); renderPlan();
-    // Nur Hinweis, keine Sperre: neue Arbeitszeit-Verstöße durch diese Änderung
-    const hints = planViolations(empId).map(v => v.text).filter(t => !hintsBefore.has(t));
-    if (shift && hints.length) showToast(`⚠️ ${msg} – ${nameOf(empId)}: ${hints.join('; ')}`, 'warning');
-    else showToast(msg, 'success');
+    if (!force) {
+        const warn = editWarnings(before, plan, empId, d, replacedId);
+        if (warn.length) { showEditWarning(warn, !shift, () => assignToEmp(empId, d, shift, true)); return; }
+    }
+    data.currentPlan = plan;
+    recalcStats(); saveData(); closeModal('editModal'); renderPlan(); showToast(msg, 'success');
 }
 
 // RTH-Stunden für einen Tag manuell setzen / zurücksetzen

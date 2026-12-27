@@ -12,7 +12,7 @@ with sync_playwright() as p:
     ids = pg.evaluate("Object.fromEntries(data.employees.map(e=>[e.name,e.id]))")
     X,Y,Z = ids["Hagen"], ids["Karl"], ids["Constantin"]
     # manual: 31 May Nacht = X, Spaet = Y; 30 May (Sunday) WE_Nacht = Z
-    pg.evaluate(f"assignToEmp('{X}',31,'Nacht'); assignToEmp('{Y}',31,'Spaet'); assignToEmp('{Z}',30,'WE_Nacht')")
+    pg.evaluate(f"assignToEmp('{X}',31,'Nacht',true); assignToEmp('{Y}',31,'Spaet',true); assignToEmp('{Z}',30,'WE_Nacht',true)")
     carry = pg.evaluate("changeMonth(1), (()=>{const c=getPrevMonthCarry(); return {n:[...c.nightLastDay], n2:[...c.nightSecondLastDay], s:[...c.lastSpaet]}})()")
     check("Prepoznato: noćna 31., noćna 30., Spät 31.", X in carry['n'] and Z in carry['n2'] and Y in carry['s'], str(carry))
     viol=[]; zeros=0
@@ -35,7 +35,7 @@ with sync_playwright() as p:
     check("Bez plana prethodnog meseca: radi normalno", pg.evaluate("!!data.currentPlan") and pg.evaluate("[...getPrevMonthCarry().nightLastDay].length")==0)
     # manual edit still unrestricted
     pg.evaluate(f"changeMonth(-3)")
-    pg.evaluate(f"assignToEmp('{X}',1,'Frueh')")
+    pg.evaluate(f"assignToEmp('{X}',1,'Frueh',true)")
     check("Ručna izmena i dalje bez ograničenja (Früh posle noćne dozvoljen)", pg.evaluate(f"data.currentPlan['1_Frueh']==='{X}' || data.currentPlan['1_Frueh2']==='{X}'"))
     print("errors:", errs)
 finish()

@@ -31,7 +31,7 @@ with sync_playwright() as p:
     pg.evaluate("changeMonth(1); changeMonth(-1)")
     check("Promena meseca nije 'izmena' za Rückgängig", pg.evaluate("undoStack.length")==0 and pg.evaluate("document.getElementById('undoBtn').disabled"))
     pg.evaluate(GEN); plan1 = pg.evaluate("JSON.stringify(data.currentPlan)")
-    pg.evaluate(f"assignToEmp('{K}',2,'Nacht')")
+    pg.evaluate(f"assignToEmp('{K}',2,'Nacht',true)")
     pg.evaluate("undo()")
     check("Rückgängig ručne izmene u planu", pg.evaluate("JSON.stringify(data.currentPlan)")==plan1)
     pg.evaluate("document.getElementById('empName').value='Novi'; addEmployee()"); pg.evaluate("undo()")

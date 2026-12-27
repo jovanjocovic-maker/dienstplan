@@ -275,13 +275,32 @@ body.app-locked header, body.app-locked main, body.app-locked nav, body.app-lock
 .rule-box summary { cursor: pointer; font-weight: 600; }
 .rule-box ul { margin: 6px 0 0; padding-left: 18px; max-height: 180px; overflow: auto; }
 .rule-ok { font-size: 12px; color: var(--text-muted); margin-bottom: 8px; }
+
+/* Wünsche im Plan: lila Rahmen + Stern, nicht erfüllt: roter Rahmen + Ausrufezeichen */
+.plan-cell.wish, .plan-cell.wish-broken { position: relative; }
+.plan-cell.wish, .plan-cell.wish:hover { box-shadow: inset 0 0 0 2px #9333ea; }
+.plan-cell.wish-broken, .plan-cell.wish-broken:hover { box-shadow: inset 0 0 0 2px #dc2626; }
+.plan-cell.wish::before, .plan-cell.wish-broken::before { position: absolute; top: -4px; right: -3px; width: 11px; height: 11px; line-height: 11px; border-radius: 50%; font-size: 8px; font-style: normal; font-weight: 700; color: white; text-align: center; }
+.plan-cell.wish::before { content: '★'; background: #9333ea; }
+.plan-cell.wish-broken::before { content: '!'; background: #dc2626; }
+.plan-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 10px; font-size: 12px; color: var(--text-muted); }
+.plan-legend i { display: inline-block; width: 22px; height: 18px; min-height: 0; padding: 0; margin-right: 5px; vertical-align: middle; cursor: default; }
+.plan-legend i:hover { transform: none; }
+.wish-note { font-size: 13px; background: #f3e8ff; border-left: 4px solid #9333ea; border-radius: 0 8px 8px 0; padding: 8px 12px; color: #581c87; }
+.wish-note.broken { background: #fee2e2; border-color: #dc2626; color: #991b1b; }
+.warn-list { margin: 0 0 16px; padding: 0; list-style: none; font-size: 14px; max-height: 50vh; overflow: auto; }
+.warn-list li { padding: 8px 0; border-bottom: 1px solid var(--border); line-height: 1.45; }
+.rule-tag { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 10px; color: white; background: #64748b; }
+.rule-tag.gesetz { background: #dc2626; }
+.rule-tag.tarif { background: #b45309; }
+.rule-tag.wunsch { background: #9333ea; }
 </style>
 </head>
 <body>
     <div id="appBanner" class="app-banner" style="display:none"></div>
     <header class="header">
         <div class="header-top">
-            <h1>📋 Dienstplaner <span id="appVersion" class="app-version">v16.37</span></h1>
+            <h1>📋 Dienstplaner <span id="appVersion" class="app-version">v16.38</span></h1>
             <div class="status-bar"><span id="ghBar"></span></div>
         </div>
         <div class="header-controls">
@@ -314,6 +333,7 @@ body.app-locked header, body.app-locked main, body.app-locked nav, body.app-lock
                 </div>
                 <div id="planRules" class="no-print"></div>
                 <div class="plan-wrapper"><div id="planGrid"></div></div>
+                <div id="planLegend" class="plan-legend"></div>
             </div>
             <div class="card">
                 <div class="card-title">📊 Mitarbeiter-Statistik</div>
@@ -525,6 +545,17 @@ body.app-locked header, body.app-locked main, body.app-locked nav, body.app-lock
         </div>
     </div>
 
+    <div class="modal-overlay" id="warnModal">
+        <div class="modal">
+            <div class="modal-title" id="warnTitle">⚠️ Warnung</div>
+            <ul id="warnList" class="warn-list"></ul>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" onclick="cancelWarning()">Abbrechen</button>
+                <button class="btn btn-danger" id="warnOkBtn" onclick="confirmWarning()">Trotzdem eintragen</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Reihenfolge ist wichtig: core -> ui -> features -> algorithm -> plan -> export -> main -->
     <script>
 // Konfiguration: Schichttypen, Monate, Wochentage
@@ -557,6 +588,8 @@ const MIN_FREE_WEEKENDS = 1;
 // § 7 Abs. 5 – höchstens 4 Zwölf-Stunden-Schichten in Folge und 8 in zwei Wochen
 const MAX_LONG_SHIFTS_IN_ROW = 4;
 const MAX_LONG_SHIFTS_IN_14 = 8;
+// § 3 ArbZG – im Schnitt höchstens 48 h pro Woche (Ausgleich innerhalb von 24 Wochen)
+const MAX_AVG_WEEK_HOURS = 48;
 // Bewertung im Algorithmus (kleiner als ein offener Dienst = 1.000.000)
 const LONG_RUN_PENALTY = 150000;         // pro Tag über MAX_CONSECUTIVE_WORKDAYS
 const NO_FREE_WEEKEND_PENALTY = 800000;
@@ -579,7 +612,7 @@ const NIGHT_BLOCK_MIN_GAP = 4;
 const NIGHT_BLOCK_GAP_PENALTY = 200000;
 
 // Programmversion (wird oben in der Kopfzeile angezeigt)
-const APP_VERSION = '16.37';
+const APP_VERSION = '16.38';
 
 // Abwesenheiten (z. B. aus SP-Expert): an diesem Tag kein Dienst,
 // der Tag zählt nicht zum Soll (keine Minusstunden) – wie Urlaub,
@@ -3548,34 +3581,72 @@ function exceptionPenalty(plan, emp, days) {
 }
 </script>
     <script>
-// Arbeitszeit-Hinweise für den angezeigten Plan (blockiert nichts)
-// Regeln und Quellen: siehe js/core/config.js (TV-Ärzte/St. Georg)
-// Liefert [{ id, text }], optional nur für eine Person.
-function planViolations(onlyId = null) {
-    const plan = data.currentPlan;
+// Prüfung des angezeigten Plans: Arbeitszeit und Wünsche (blockiert nichts, warnt nur)
+// Regeln und Quellen: siehe js/core/config.js (ArbZG, TV-Ärzte/St. Georg, eigene Regeln)
+
+const RULE_LEVELS = { gesetz: 'Gesetz', tarif: 'Tarifvertrag', intern: 'Eigene Regel', wunsch: 'Wunsch' };
+
+// Art des Dienstes an Tag d: 'early' (Früh, WE-Tag, RTH) | 'late' | 'night' | ''
+function shiftKindOn(plan, id, d) {
+    if (['Frueh', 'Frueh2', 'WE_Tag'].some(s => plan[`${d}_${s}`] === id) || plan[`${d}_RTH_${id}`]) return 'early';
+    if (plan[`${d}_Spaet`] === id) return 'late';
+    if (plan[`${d}_Nacht`] === id || plan[`${d}_WE_Nacht`] === id) return 'night';
+    return '';
+}
+
+// Liefert [{ id, level, key, val, from, to, text }], optional nur für eine Person.
+// key/val/from/to dienen dem Vergleich vorher/nachher (nur Verschlechterungen melden).
+function planViolations(onlyId = null, plan = data.currentPlan) {
     if (!plan) return [];
     const out = [];
-    const m = data.currentMonth, days = getDaysInMonth(data.currentYear, m);
+    const y = data.currentYear, m = data.currentMonth, days = getDaysInMonth(y, m);
+    const holidays = getHolidays(y);
     const carry = getPrevMonthCarry();
-    const fmt = d => { const t = new Date(data.currentYear, m - 1, d); return `${t.getDate()}.${t.getMonth() + 1}.`; };
+    const fmt = d => { const t = new Date(y, m - 1, d); return `${t.getDate()}.${t.getMonth() + 1}.`; };
+    _vwCache = new Map();
 
     for (const e of monthEmployees()) {
         if (e.percent <= 0 || (onlyId && e.id !== onlyId)) continue;
-        const add = text => out.push({ id: e.id, text });
+        const add = (level, key, val, text, from = 1, to = days) => out.push({ id: e.id, level, key, val, from, to, text });
         const works = d => worksOnCarry(plan, e.id, d, carry);
         const long = d => d >= 1 ? longShiftOn(plan, e.id, d) : !!carry.longDays.get(e.id)?.has(d);
+        const kind = d => {
+            if (d > days) return nextMonthDay(e.id, d - days);
+            if (d >= 1) return shiftKindOn(plan, e.id, d);
+            return carry.nightLastDay.has(e.id) ? 'night' : carry.lastSpaet.has(e.id) ? 'late' : '';   // nur letzter Tag des Vormonats
+        };
+
+        // Ruhezeit (§ 5 ArbZG)
+        for (let d = 0; d <= days; d++) {
+            const a = kind(d), b = kind(d + 1);
+            if (a === 'late' && b === 'early') add('gesetz', 'rest', 1, `Früh-/Tagdienst am ${fmt(d + 1)} direkt nach Spät: Ruhezeit vermutlich unter 11 h (§ 5 ArbZG; im Krankenhaus 10 h nur mit Ausgleich)`, d, d + 1);
+            if (a === 'night' && (b === 'early' || b === 'late')) add('gesetz', 'rest', 2, `${b === 'early' ? 'Früh-/Tagdienst' : 'Spätdienst'} am ${fmt(d + 1)} direkt nach Nacht: Ruhezeit unterschritten (§ 5 ArbZG)`, d, d + 1);
+        }
+
+        // Durchschnittliche Wochenarbeitszeit im Monat (§ 3 ArbZG)
+        let hours = 0;
+        for (let d = 1; d <= days; d++) {
+            for (const [s, si] of Object.entries(SHIFT_TYPES)) if (plan[`${d}_${s}`] === e.id) hours += si.hours;
+            if (plan[`${d}_RTH_${e.id}`]) hours += rthHours(y, m, d, e.id);
+        }
+        const week = hours / (days / 7);
+        if (week > MAX_AVG_WEEK_HOURS) add('gesetz', 'hours', week, `${Math.round(week * 10) / 10} h pro Woche im Monatsschnitt – über ${MAX_AVG_WEEK_HOURS} h nur mit Ausgleich innerhalb von 24 Wochen (§ 3 ArbZG)`);
+
         // Serien, die in diesen Monat reichen (Vormonat: letzte 13 Tage)
-        const runs = (test, max, msg) => {
+        const runs = (test, max, report) => {
             for (let d = -12, start = null; d <= days + 1; d++) {
                 if (d <= days && test(d)) { if (start === null) start = d; continue; }
-                if (start !== null && d - 1 >= 1 && d - start > max) add(msg(d - start, fmt(start), fmt(d - 1)));
+                if (start !== null && d - 1 >= 1 && d - start > max) report(d - start, start, d - 1);
                 start = null;
             }
         };
         runs(works, MAX_CONSECUTIVE_WORKDAYS, (n, a, b) => n > MAX_CONSECUTIVE_WORKDAYS_FALLBACK
-            ? `${n} Tage am Stück (${a}–${b}) – über der Höchstgrenze von ${MAX_CONSECUTIVE_WORKDAYS_FALLBACK}`
-            : `${n} Tage am Stück (${a}–${b}), normal höchstens ${MAX_CONSECUTIVE_WORKDAYS}`);
-        runs(long, MAX_LONG_SHIFTS_IN_ROW, (n, a, b) => `${n} Zwölf-Stunden-Dienste in Folge (${a}–${b}), höchstens ${MAX_LONG_SHIFTS_IN_ROW}`);
+            ? add('tarif', 'run', n, `${n} Tage am Stück (${fmt(a)}–${fmt(b)}) – über der Höchstgrenze von ${MAX_CONSECUTIVE_WORKDAYS_FALLBACK}`, a, b)
+            : add('intern', 'run', n, `${n} Tage am Stück (${fmt(a)}–${fmt(b)}), normal höchstens ${MAX_CONSECUTIVE_WORKDAYS}`, a, b));
+        runs(long, MAX_LONG_SHIFTS_IN_ROW, (n, a, b) => add('tarif', 'longrun', n, `${n} Zwölf-Stunden-Dienste in Folge (${fmt(a)}–${fmt(b)}), höchstens ${MAX_LONG_SHIFTS_IN_ROW} (§ 7 Abs. 5)`, a, b));
+        const night = d => d >= 1 ? shiftKindOn(plan, e.id, d) === 'night' : d > -(carry.trailingNights.get(e.id) || 0);
+        runs(night, MAX_NIGHTS_IN_ROW, (n, a, b) => add('intern', 'nightrun', n, `${n} Nächte in Folge (${fmt(a)}–${fmt(b)}), höchstens ${MAX_NIGHTS_IN_ROW}`, a, b));
+
         // Ungünstigster 14-Tage-Zeitraum
         const worst = test => {
             let best = { n: 0, s: 0 };
@@ -3587,22 +3658,112 @@ function planViolations(onlyId = null) {
             return best;
         };
         const w = worst(works), l = worst(long);
-        if (14 - w.n < MIN_FREE_DAYS_IN_14) add(`nur ${14 - w.n} freie Tage in zwei Wochen (${fmt(w.s)}–${fmt(w.s + 13)}), mindestens ${MIN_FREE_DAYS_IN_14}`);
-        if (l.n > MAX_LONG_SHIFTS_IN_14) add(`${l.n} Zwölf-Stunden-Dienste in zwei Wochen (${fmt(l.s)}–${fmt(l.s + 13)}), höchstens ${MAX_LONG_SHIFTS_IN_14}`);
-        if (freeWeekendCount(plan, e.id, carry) < MIN_FREE_WEEKENDS) add('kein freies Wochenende im Monat');
+        if (14 - w.n < MIN_FREE_DAYS_IN_14) add('tarif', 'free14', w.n, `nur ${14 - w.n} freie Tage in zwei Wochen (${fmt(w.s)}–${fmt(w.s + 13)}), mindestens ${MIN_FREE_DAYS_IN_14} (§ 8 Abs. 2)`);
+        if (l.n > MAX_LONG_SHIFTS_IN_14) add('tarif', 'long14', l.n, `${l.n} Zwölf-Stunden-Dienste in zwei Wochen (${fmt(l.s)}–${fmt(l.s + 13)}), höchstens ${MAX_LONG_SHIFTS_IN_14} (§ 7 Abs. 5)`);
+        if (freeWeekendCount(plan, e.id, carry) < MIN_FREE_WEEKENDS) add('tarif', 'freeWE', 1, 'kein freies Wochenende im Monat (§ 8 Abs. 3)');
+
+        // Eigene Regeln: Nächte pro Monat (WE-Nächte zählen mit), Tag vor NEF, Wochenende neben Urlaub
+        let nights = 0;
+        for (let d = 1; d <= days; d++) if (night(d)) nights++;
+        if (nights > MAX_NIGHTS_PER_MONTH) add('intern', 'nights', nights, `${nights} Nachtdienste im Monat, höchstens ${MAX_NIGHTS_PER_MONTH}`);
+        for (let d = 1; d <= days; d++) {
+            const k = kind(d);
+            if (!k) continue;
+            const isRth = !!plan[`${d}_RTH_${e.id}`], we = isWEorHoliday(d, holidays);
+            const t = new Date(y, m - 1, d + 1);
+            const nefNext = data.wishes[`${t.getFullYear()}-${t.getMonth() + 1}-${t.getDate()}`]?.[e.id] === 'NEF';
+            if (nefNext && (we || k !== 'early')) add('intern', 'nef', 1, `Dienst am ${fmt(d)}, NEF beginnt um 16:00 (am Vortag ${we ? 'kein Dienst' : 'höchstens Früh'})`, d, d);
+            const vw = isRth ? '' : vacationWeekendRule(e.id, d);
+            if (vw === 'frei') add('intern', 'vacWE', 1, `Dienst am ${fmt(d)}, am freien Wochenende neben dem Urlaub`, d, d);
+            if (vw === 'nurFrueh' && k !== 'early') add('intern', 'vacWE', 1, `${fmt(d)}: am Tag vor dem Urlaub nur Frühdienst`, d, d);
+        }
     }
     return out;
 }
 
-// Übersicht über dem Plan
+// ---------- Wünsche ----------
+// Wunsch bzw. Dauerregel einer Person an Tag d und ob der Plan sie verletzt.
+// Liefert null (nichts eingetragen) oder { text, broken, actual, absent }
+function wishStatus(id, d, plan = data.currentPlan) {
+    const wish = data.wishes[`${data.currentYear}-${data.currentMonth}-${d}`]?.[id] || '';
+    const kind = plan ? shiftKindOn(plan, id, d) : '';
+    const rth = !!(plan && plan[`${d}_RTH_${id}`]);
+    const texts = [];
+    let broken = false;
+    if (wish) {
+        texts.push(label(wish));
+        const want = { Frueh: 'early', Spaet: 'late', Nacht: 'night' }[wish];
+        if (isOffWish(wish) || wish === 'FREI') broken = !!kind;
+        else if (wish === 'RTH') broken = !rth;
+        else if (want) broken = rth || kind !== want;
+        else if (wish === 'KEIN_Frueh') broken = kind === 'early';
+        else if (wish === 'KEIN_Spaet') broken = kind === 'late';
+        else if (wish === 'KEIN_Nacht') broken = kind === 'night';
+        else if (wish === 'KEIN_WE') broken = !!(plan && (plan[`${d}_WE_Tag`] === id || plan[`${d}_WE_Nacht`] === id));
+    }
+    // Dauerregeln (bei Abwesenheit und RTH-Wunsch ohne Bedeutung)
+    if (!isOffWish(wish) && wish !== 'RTH') {
+        const type = { early: 'Frueh', late: 'Spaet', night: 'Nacht' }[kind];
+        for (const r of rulesFor(id, getWeekday(d))) {
+            const allowed = ruleAllowed(r);
+            texts.push(r.mode === 'deny' ? `Dauerregel: nicht ${(r.shifts || []).map(ruleLabel).join(', ')}` : `Dauerregel: nur ${allowed.map(ruleLabel).join(', ')}`);
+            if (type && !allowed.includes(type)) broken = true;
+        }
+    }
+    if (!texts.length) return null;
+    return { text: texts.join(' · '), broken: !!plan && broken, actual: kind, absent: isOffWish(wish) };
+}
+
+// ---------- Warnung vor einer manuellen Änderung ----------
+// Vergleicht den Plan vorher/nachher für die geänderte Person (und eine ersetzte Person).
+function editWarnings(before, after, empId, d, replacedId) {
+    const warn = [];
+    const old = planViolations(empId, before);
+    for (const v of planViolations(empId, after)) {
+        const known = old.some(o => o.key === v.key && o.val >= v.val && o.from <= v.to && o.to >= v.from);
+        if (!known) warn.push(v);
+    }
+    for (const id of [empId, replacedId]) {
+        if (!id) continue;
+        const a = wishStatus(id, d, before), b = wishStatus(id, d, after);
+        if (b && b.broken && !(a.broken && a.actual === b.actual)) warn.push({ id, level: 'wunsch', text: `${d}.${data.currentMonth}.: ${b.text}` });
+    }
+    const order = Object.keys(RULE_LEVELS);
+    return warn.sort((x, z) => order.indexOf(x.level) - order.indexOf(z.level));
+}
+
+function ruleItems(list) {
+    return list.map(v => `<li><span class="rule-tag ${v.level}">${RULE_LEVELS[v.level]}</span> <b>${esc(nameOf(v.id))}</b>: ${esc(v.text)}</li>`).join('');
+}
+
+let warnCallback = null;
+function showEditWarning(list, removing, callback) {
+    const has = l => list.some(v => v.level === l);
+    document.getElementById('warnTitle').textContent = '⚠️ ' + (has('gesetz') ? 'Gesetzliche Vorgabe verletzt' : has('tarif') ? 'Tarifvertrag verletzt' : has('wunsch') ? 'Wunsch wird verletzt' : 'Eigene Planungsregel verletzt');
+    document.getElementById('warnList').innerHTML = ruleItems(list);
+    document.getElementById('warnOkBtn').textContent = removing ? 'Trotzdem entfernen' : 'Trotzdem eintragen';
+    warnCallback = callback;
+    openModal('warnModal');
+}
+function confirmWarning() { const cb = warnCallback; cancelWarning(); if (cb) cb(); }
+function cancelWarning() { warnCallback = null; closeModal('warnModal'); }
+
+// ---------- Übersicht über dem Plan, Legende darunter ----------
 function renderPlanViolations() {
-    const el = document.getElementById('planRules');
+    const el = document.getElementById('planRules'), leg = document.getElementById('planLegend');
     if (!el) return;
-    if (!data.currentPlan) { el.innerHTML = ''; return; }
+    if (!data.currentPlan) { el.innerHTML = ''; if (leg) leg.innerHTML = ''; return; }
     const v = planViolations();
     el.innerHTML = v.length
-        ? `<details class="rule-box" open><summary>⚠️ Arbeitszeit: ${v.length} ${v.length === 1 ? 'Hinweis' : 'Hinweise'}</summary><ul>${v.map(x => `<li><b>${esc(nameOf(x.id))}</b>: ${esc(x.text)}</li>`).join('')}</ul></details>`
+        ? `<details class="rule-box" open><summary>⚠️ Regeln: ${v.length} ${v.length === 1 ? 'Hinweis' : 'Hinweise'}</summary><ul>${ruleItems(v)}</ul></details>`
         : '<div class="rule-ok">✓ Arbeitszeitregeln eingehalten</div>';
+    if (!leg) return;
+    let ok = 0, broken = 0;
+    for (const e of monthEmployees()) if (e.percent > 0) for (let d = 1; d <= getDaysInMonth(data.currentYear, data.currentMonth); d++) {
+        const w = wishStatus(e.id, d);
+        if (w) w.broken ? broken++ : ok++;
+    }
+    leg.innerHTML = `<span><i class="plan-cell free wish"></i> Wunsch/Dauerregel erfüllt (${ok}) – möglichst nicht ändern</span><span><i class="plan-cell free wish-broken"></i> Wunsch/Dauerregel nicht erfüllt (${broken})</span>`;
 }
 </script>
     <script>
@@ -3687,7 +3848,17 @@ function renderPlan() {
                     else if (plan[`${d}_Nacht`] === emp.id) { code = 'N'; cellClass = 'night'; title = 'Nachtdienst'; }
                 }
             }
-            html += `<td class="plan-cell ${cellClass}" onclick="openEditByEmp('${emp.id}',${d})" title="${title}">${code}</td>`;
+            // Wunsch / Dauerregel markieren; Dienst trotz Abwesenheit sichtbar machen
+            const ws = wishStatus(emp.id, d);
+            if (ws) {
+                if (ws.absent && ws.actual) {
+                    code = `${{ early: plan[`${d}_RTH_${emp.id}`] ? 'RTH' : 'F', late: 'S', night: 'N' }[ws.actual]}<small>/${code}</small>`;
+                    title = `Dienst trotz ${title}`;
+                }
+                cellClass += ws.broken ? ' wish-broken' : ' wish';
+                title = `${title ? title + ' – ' : ''}${ws.broken ? 'Wunsch nicht erfüllt' : 'Wunsch'}: ${ws.text}`;
+            }
+            html += `<td class="plan-cell ${cellClass}" onclick="openEditByEmp('${emp.id}',${d})" title="${esc(title)}">${code}</td>`;
         }
         html += '</tr>';
     }
@@ -3741,8 +3912,6 @@ function openEditByEmp(empId, d) {
     if (guardLocked()) return;
     const plan = data.currentPlan || {};
     const isWE = isWEorHoliday(d, getHolidays(data.currentYear));
-    const dk = `${data.currentYear}-${data.currentMonth}-${d}`;
-    const wish = data.wishes[dk]?.[empId];
     
     document.getElementById('editTitle').textContent = `${nameOf(empId)} – Tag ${d}`;
     
@@ -3758,9 +3927,11 @@ function openEditByEmp(empId, d) {
         else if (plan[`${d}_Nacht`] === empId) currentShift = 'Nacht';
     }
     
-    document.getElementById('editInfo').textContent = currentShift ? `Aktuell: ${label(currentShift)}` : (wish ? `Wunsch: ${label(wish)}` : 'Keine Zuweisung');
+    document.getElementById('editInfo').textContent = currentShift ? `Aktuell: ${label(currentShift)}` : 'Keine Zuweisung';
     
     let html = '<div style="display:flex;flex-direction:column;gap:8px">';
+    const ws = wishStatus(empId, d);
+    if (ws) html += `<div class="wish-note${ws.broken ? ' broken' : ''}">${ws.broken ? '❗ Nicht erfüllt' : '★ Wunsch'}: <b>${esc(ws.text)}</b></div>`;
     if (isWE) {
         html += `<button class="btn ${currentShift === 'WE_Tag' ? 'btn-primary' : 'btn-secondary'}" onclick="assignToEmp('${empId}',${d},'WE_Tag')">🌅 Tagdienst (F)</button>`;
         html += `<button class="btn ${currentShift === 'WE_Nacht' ? 'btn-primary' : 'btn-secondary'}" onclick="assignToEmp('${empId}',${d},'WE_Nacht')">🌙 Nachtdienst (N)</button>`;
@@ -3786,36 +3957,41 @@ function openEditByEmp(empId, d) {
     openModal('editModal');
 }
 
-function assignToEmp(empId, d, shift) {
+// force = true: Warnung wurde bestätigt
+function assignToEmp(empId, d, shift, force = false) {
     if (guardLocked()) return;
     if (!data.currentPlan) data.currentPlan = {};
-    const hintsBefore = new Set(planViolations(empId).map(v => v.text));
+    const before = data.currentPlan;
+    const plan = { ...before };   // erst prüfen, dann übernehmen
     const isWE = isWEorHoliday(d, getHolidays(data.currentYear));
     const allShifts = isWE ? ['WE_Tag', 'WE_Nacht'] : ['Frueh', 'Frueh2', 'Spaet', 'Nacht'];
-    for (const s of allShifts) if (data.currentPlan[`${d}_${s}`] === empId) delete data.currentPlan[`${d}_${s}`];
-    delete data.currentPlan[`${d}_AZV_${empId}`];
-    delete data.currentPlan[`${d}_RTH_${empId}`];
+    for (const s of allShifts) if (plan[`${d}_${s}`] === empId) delete plan[`${d}_${s}`];
+    delete plan[`${d}_AZV_${empId}`];
+    delete plan[`${d}_RTH_${empId}`];
 
-    let msg = 'Geändert!';
+    let msg = 'Geändert!', replacedId = null;
     if (shift === 'Frueh') {
         // Frühdienst hat 2 Plätze: freien Platz nehmen, sonst Platz 2 ersetzen
-        const slot = !data.currentPlan[`${d}_Frueh`] ? 'Frueh' : !data.currentPlan[`${d}_Frueh2`] ? 'Frueh2' : 'Frueh2';
-        const replaced = data.currentPlan[`${d}_${slot}`];
+        const slot = !plan[`${d}_Frueh`] ? 'Frueh' : !plan[`${d}_Frueh2`] ? 'Frueh2' : 'Frueh2';
+        const replaced = plan[`${d}_${slot}`];
+        if (replaced) replacedId = replaced;
         if (replaced) msg = `Geändert – ${nameOf(replaced)} aus dem Frühdienst genommen`;
-        data.currentPlan[`${d}_${slot}`] = empId;
-    } else if (shift === 'AZV') data.currentPlan[`${d}_AZV_${empId}`] = true;
-    else if (shift === 'RTH') data.currentPlan[`${d}_RTH_${empId}`] = true;
+        plan[`${d}_${slot}`] = empId;
+    } else if (shift === 'AZV') plan[`${d}_AZV_${empId}`] = true;
+    else if (shift === 'RTH') plan[`${d}_RTH_${empId}`] = true;
     else if (shift) {
-        const replaced = data.currentPlan[`${d}_${shift}`];
+        const replaced = plan[`${d}_${shift}`];
+        if (replaced && replaced !== empId) replacedId = replaced;
         if (replaced && replaced !== empId) msg = `Geändert – ${nameOf(replaced)} ersetzt`;
-        data.currentPlan[`${d}_${shift}`] = empId;
+        plan[`${d}_${shift}`] = empId;
     }
 
-    recalcStats(); saveData(); closeModal('editModal'); renderPlan();
-    // Nur Hinweis, keine Sperre: neue Arbeitszeit-Verstöße durch diese Änderung
-    const hints = planViolations(empId).map(v => v.text).filter(t => !hintsBefore.has(t));
-    if (shift && hints.length) showToast(`⚠️ ${msg} – ${nameOf(empId)}: ${hints.join('; ')}`, 'warning');
-    else showToast(msg, 'success');
+    if (!force) {
+        const warn = editWarnings(before, plan, empId, d, replacedId);
+        if (warn.length) { showEditWarning(warn, !shift, () => assignToEmp(empId, d, shift, true)); return; }
+    }
+    data.currentPlan = plan;
+    recalcStats(); saveData(); closeModal('editModal'); renderPlan(); showToast(msg, 'success');
 }
 
 // RTH-Stunden für einen Tag manuell setzen / zurücksetzen
