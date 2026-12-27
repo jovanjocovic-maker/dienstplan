@@ -115,14 +115,17 @@ function runLengthWith(plan, emp, d) {
 }
 
 // Würde ein Dienst an Tag d zu viele Arbeitstage am Stück ergeben?
-// Normalfall: höchstens 6. In der Ausnahme höchstens 12 und mind. 2 freie Tage in jedem 14-Tage-Zeitraum.
+// Normalfall höchstens 6, in der Ausnahme höchstens 12; immer mind. 2 freie Tage in jedem 14-Tage-Zeitraum.
 function tooManyInARow(plan, emp, d) {
     if (runLengthWith(plan, emp, d) > algoLimits.maxRun) return true;
-    if (algoLimits.maxRun <= MAX_CONSECUTIVE_WORKDAYS) return false;   // aus „höchstens 6“ folgen 2 freie Tage in 14
-    for (let s = d - 13; s <= d; s++) {
-        let n = 0;
-        for (let x = s; x < s + 14; x++) if (x === d || worksOnCarry(plan, emp, x)) n++;
-        if (n > 14 - MIN_FREE_DAYS_IN_14) return true;
+    // Gilt auch im Normalfall: nach einer langen Serie (z. B. am Ende des Vormonats) reicht ein freier Tag nicht.
+    // Gleitendes Fenster über d-13 … d+13
+    const w = [];
+    for (let x = d - 13; x <= d + 13; x++) w.push(x === d || worksOnCarry(plan, emp, x) ? 1 : 0);
+    let n = 0;
+    for (let k = 0; k < w.length; k++) {
+        n += w[k] - (k >= 14 ? w[k - 14] : 0);
+        if (k >= 13 && n > 14 - MIN_FREE_DAYS_IN_14) return true;
     }
     return false;
 }
