@@ -61,8 +61,13 @@ window.__checkPlan = function(mk) {
       nr = s.some(q=>nightS.includes(q)) ? nr+1 : 0; maxNightRun = Math.max(maxNightRun, nr);
       if (nr > MAX_NIGHTS_IN_ROW) { add('NACHT', `${x.name} ${nr} Nächte am Stück bis Tag ${d}`); nr = -999; }
       wr = s.length ? wr+1 : 0; maxWorkRun = Math.max(maxWorkRun, wr);
-      if (wr > MAX_CONSECUTIVE_WORKDAYS) { add('SERIE', `${x.name} ${wr} Tage am Stück bis Tag ${d}`); wr = -999; }
+      if (wr > MAX_CONSECUTIVE_WORKDAYS_FALLBACK) { add('SERIE', `${x.name} ${wr} Tage am Stück bis Tag ${d}`); wr = -999; }
     }
+  }
+  // Mind. 2 freie Tage in jedem 14-Tage-Zeitraum (auch über die Monatsgrenze)
+  for (const x of emps) {
+    const w = d => d >= 1 ? sl(d, x.id).length > 0 : prevSl(pl + d, x.id).length > 0;
+    for (let s = prev ? -12 : 1; s + 13 <= days; s++) { let n = 0; for (let q = s; q < s + 14; q++) if (w(q)) n++; if (n > 12) { add('14TAGE', `${x.name} ${n} Arbeitstage ab ${s}`); break; } }
   }
   const st = e.stats || {}; const diffs = emps.filter(x=>x.percent>0 && st[x.id]).map(x=>st[x.id].actual - st[x.id].target);
   return { violations: v, gaps, faMiss, maxNightRun, maxWorkRun, minDiff: Math.min(...diffs), maxDiff: Math.max(...diffs) };

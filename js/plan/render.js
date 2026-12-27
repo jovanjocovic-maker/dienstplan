@@ -13,6 +13,7 @@ function renderPlan() {
     }
     const pm = document.getElementById('printMonth');
     if (pm) pm.textContent = `– ${MONTHS[data.currentMonth - 1]} ${data.currentYear}`;
+    renderPlanViolations();
     if (!data.currentPlan) {
         document.getElementById('planGrid').innerHTML = '<div style="text-align:center;padding:40px;color:var(--text-muted)">Noch kein Plan. Tippe auf „Generieren“.</div>';
         document.getElementById('statsGrid').innerHTML = '';

@@ -273,6 +273,10 @@ function simulate() {
         }
     }
 
+    // ========== PHASE 10: AUSNAHMEN FÜR OFFENE DIENSTE ==========
+    // Bis zu 12 Tage am Stück bzw. kein freies Wochenende – nur wenn der Dienst sonst offen bliebe
+    fillGapsWithExceptions(plan, stats, active, nl, days, holidays, mustAZV, canSpaetOrAZV);
+
     // ========== SCORE & OPTIMIERUNG (Zickzack-Vermeidung) ==========
     let score = 0;
     for (let d = 1; d <= days; d++) {
@@ -311,6 +315,8 @@ function simulate() {
         score += shiftChanges * 25000; // Hohe Strafe für häufige Schichtwechsel
         // Nachtblöcke zu dicht hintereinander (z. B. N N – F N N N)
         score += nightBlockGapCount(plan, e.id, days) * NIGHT_BLOCK_GAP_PENALTY;
+        // Mehr als 6 Tage am Stück / kein freies Wochenende
+        score += exceptionPenalty(plan, e.id, days);
     }
     
     return { plan, stats, score };

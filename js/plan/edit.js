@@ -51,6 +51,7 @@ function openEditByEmp(empId, d) {
 function assignToEmp(empId, d, shift) {
     if (guardLocked()) return;
     if (!data.currentPlan) data.currentPlan = {};
+    const hintsBefore = new Set(planViolations(empId).map(v => v.text));
     const isWE = isWEorHoliday(d, getHolidays(data.currentYear));
     const allShifts = isWE ? ['WE_Tag', 'WE_Nacht'] : ['Frueh', 'Frueh2', 'Spaet', 'Nacht'];
     for (const s of allShifts) if (data.currentPlan[`${d}_${s}`] === empId) delete data.currentPlan[`${d}_${s}`];
@@ -72,7 +73,11 @@ function assignToEmp(empId, d, shift) {
         data.currentPlan[`${d}_${shift}`] = empId;
     }
 
-    recalcStats(); saveData(); closeModal('editModal'); renderPlan(); showToast(msg, 'success');
+    recalcStats(); saveData(); closeModal('editModal'); renderPlan();
+    // Nur Hinweis, keine Sperre: neue Arbeitszeit-Verstöße durch diese Änderung
+    const hints = planViolations(empId).map(v => v.text).filter(t => !hintsBefore.has(t));
+    if (shift && hints.length) showToast(`⚠️ ${msg} – ${nameOf(empId)}: ${hints.join('; ')}`, 'warning');
+    else showToast(msg, 'success');
 }
 
 // RTH-Stunden für einen Tag manuell setzen / zurücksetzen
@@ -110,6 +115,8 @@ function planCheckInfo(empId, d) {
     } catch (err) {
         lines.push(`Prüfung fehlgeschlagen: ${esc(String(err))}`);
     }
+    const hints = planViolations(empId);
+    lines.push(`Arbeitszeit: ${hints.length ? '⚠️ ' + hints.map(v => esc(v.text)).join('; ') : 'keine Hinweise'}`);
     const inf = data.planInfo?.[monthKey()];
     lines.push(`Plan: ${inf ? `erstellt ${new Date(inf.at).toLocaleString('de-DE')} mit v${inf.v}` : 'mit älterer Version erstellt'} · App v${APP_VERSION} · ID ${esc(empId)}`);
     return '🔎 ' + lines.join('<br>');

@@ -51,7 +51,7 @@ js/algorithm/              Algoritam
   simulate.js              Jedna simulacija (faze) + bodovanje
   constraints.js           Ko sme da radi kada: odmor, prelaz meseca, max. dana/noćnih
 
-js/plan/                   Prikaz plana, ručna izmena (bez ograničenja), statistika
+js/plan/                   Prikaz plana, ručna izmena (bez ograničenja, samo upozorenja – rulecheck.js), statistika
 js/export/excel.js         Excel export (boje, fiksirani redovi, list Statistik)
 js/import/sp-expert.js     Import iz SP-Expert PDF-a: noviji izvoz zamenjuje stari, izveštaj promena (kodovi: `SP_CODE_MAP`)
 js/main.js                 Start
@@ -126,3 +126,4 @@ GitHub se u testovima simulira – ništa se ne šalje na internet.
 - **v16.34** – blokovi noćnih se ne nižu prebrzo: između dva bloka noćnih iste osobe treba da prođe najmanje 4 dana (meko pravilo – `NIGHT_BLOCK_MIN_GAP`, `NIGHT_BLOCK_GAP_PENALTY` u `config.js`). Algoritam to izbegava pri dodeli noćnih i u oceni plana, ali prihvata ako bi inače smena ostala prazna. Godišnja simulacija: ovakvih slučajeva 40–60 % manje, broj praznih mesta isti.
 - **v16.35** – SP-import preuzima i **RTH** → RTH i **FZA, AZV, KD** (kein Dienst) → „Frei (AZV)“ (minus sati). Stranica sa samo delom meseca (npr. samo 1. mart) više se ne preskače; dani kojih nema u PDF-u ostaju netaknuti, a datum izvoza se za takav mesec ne pamti. Upozorenje ako je u postojećem planu na dan RTH/Frei druga smena. Test: `tests/sp_codes_test.py`.
 - **v16.36** – SP-import: **nepotpun mesec** (npr. samo 1. mart na kraju februarskog PDF-a) se **uopšte ne unosi**, pregled to samo napiše. **KK** (Kinderkrank) → K. Test: `tests/sp_codes_test.py`.
+- **v16.37** – pravila radnog vremena (TV-Ärzte/St. Georg, radna verzija 2022): normalno **najviše 6 dana zaredom**; samo ako bi smena inače ostala prazna, algoritam sme do **12 dana zaredom** (`MAX_CONSECUTIVE_WORKDAYS_FALLBACK`), a u svakih 14 dana ostaju bar 2 slobodna (§ 8 st. 2). Svako dobija bar **1 slobodan vikend mesečno** (§ 8 st. 3: pet 23:30 – pon 7:00; noćna u petak i RTH se računaju, NEF ne); i to popušta tek na kraju, ako bi smena ostala prazna. Ručne izmene se ne blokiraju, ali daju upozorenje; iznad plana je spisak svih odstupanja (`js/plan/rulecheck.js`), uključujući 12-časovne smene (§ 7 st. 5: 4 zaredom, 8 u dve nedelje). Test: `tests/worktime_test.py`.

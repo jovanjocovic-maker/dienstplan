@@ -14,9 +14,23 @@ const REQUIRED_WEEKDAY = ['Frueh', 'Frueh2', 'Spaet', 'Nacht'];
 const REQUIRED_WEEKEND = ['WE_Tag', 'WE_Nacht'];
 const EARLY_SHIFTS = ['Frueh', 'Frueh2'];
 
-// Höchstens so viele Arbeitstage am Stück (danach mindestens 1 freier Tag).
-// Gilt nur für den Algorithmus, nicht für manuelle Änderungen.
+// Höchstens so viele Arbeitstage am Stück (danach mindestens 1 freier Tag) – Normalfall.
+// Gilt nur für den Algorithmus; manuelle Änderungen werden nur mit einem Hinweis versehen.
 const MAX_CONSECUTIVE_WORKDAYS = 6;
+// Ausnahme: nur wenn ein Dienst sonst offen bliebe, sind so viele Arbeitstage am Stück erlaubt
+const MAX_CONSECUTIVE_WORKDAYS_FALLBACK = 12;
+
+// TV-Ärzte/St. Georg (Arbeitsfassung, Stand 2022):
+// § 8 Abs. 2 – innerhalb von zwei Wochen zwei freie Tage (hier: in jedem 14-Tage-Zeitraum, auch in der Ausnahme)
+const MIN_FREE_DAYS_IN_14 = 2;
+// § 8 Abs. 3 – mind. ein freies Wochenende pro Monat (Fr 23:30 – Mo 7:00)
+const MIN_FREE_WEEKENDS = 1;
+// § 7 Abs. 5 – höchstens 4 Zwölf-Stunden-Schichten in Folge und 8 in zwei Wochen
+const MAX_LONG_SHIFTS_IN_ROW = 4;
+const MAX_LONG_SHIFTS_IN_14 = 8;
+// Bewertung im Algorithmus (kleiner als ein offener Dienst = 1.000.000)
+const LONG_RUN_PENALTY = 150000;         // pro Tag über MAX_CONSECUTIVE_WORKDAYS
+const NO_FREE_WEEKEND_PENALTY = 800000;
 
 // Höchstens so viele Nachtdienste pro Person und Monat – gilt für alle, unabhängig vom Stellenanteil
 const MAX_NIGHTS_PER_MONTH = 5;
@@ -36,7 +50,7 @@ const NIGHT_BLOCK_MIN_GAP = 4;
 const NIGHT_BLOCK_GAP_PENALTY = 200000;
 
 // Programmversion (wird oben in der Kopfzeile angezeigt)
-const APP_VERSION = '16.36';
+const APP_VERSION = '16.37';
 
 // Abwesenheiten (z. B. aus SP-Expert): an diesem Tag kein Dienst,
 // der Tag zählt nicht zum Soll (keine Minusstunden) – wie Urlaub,

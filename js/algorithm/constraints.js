@@ -50,7 +50,7 @@ function vacationWeekendRule(emp, d, y = data.currentYear, m = data.currentMonth
 let prevMonthCarry = null;
 
 function getPrevMonthCarry() {
-    const res = { lastSpaet: new Set(), nightLastDay: new Set(), nightSecondLastDay: new Set(), trailingWork: new Map(), trailingNights: new Map() };
+    const res = { lastSpaet: new Set(), nightLastDay: new Set(), nightSecondLastDay: new Set(), trailingWork: new Map(), trailingNights: new Map(), workDays: new Map(), longDays: new Map() };
     const prevMk = addMonths(monthKey(), -1);
     const prev = data.plans && data.plans[prevMk] && data.plans[prevMk].plan;
     if (!prev) return res;
@@ -71,6 +71,13 @@ function getPrevMonthCarry() {
         let k = 0;
         for (let d = last; d >= 1 && (prev[`${d}_Nacht`] === id || prev[`${d}_WE_Nacht`] === id); d--) k++;
         if (k) res.trailingNights.set(id, k);
+        // Letzte 13 Tage des Vormonats: Arbeitstage und 12-h-Dienste (0 = letzter Tag, -1 = vorletzter …)
+        const wd = new Set(), ld = new Set();
+        for (let d = last; d > last - 13; d--) {
+            if (worksOn(prev, id, d)) wd.add(d - last);
+            if (longShiftOn(prev, id, d)) ld.add(d - last);
+        }
+        res.workDays.set(id, wd); res.longDays.set(id, ld);
     }
     return res;
 }
@@ -82,15 +89,67 @@ function worksOn(plan, emp, d) {
     return false;
 }
 
-// Würde ein Dienst an Tag d zu mehr als MAX_CONSECUTIVE_WORKDAYS Arbeitstagen am Stück führen?
-function tooManyInARow(plan, emp, d) {
+// Hat der Mitarbeiter an Tag d einen 12-Stunden-Dienst?
+function longShiftOn(plan, emp, d) {
+    return Object.keys(SHIFT_TYPES).some(s => SHIFT_TYPES[s].hours >= 12 && plan[`${d}_${s}`] === emp);
+}
+
+// Ausnahmestufe des Algorithmus (siehe fillGapsWithExceptions). Normalfall: beide Regeln gelten.
+const STRICT_LIMITS = { maxRun: MAX_CONSECUTIVE_WORKDAYS, freeWeekend: true };
+let algoLimits = STRICT_LIMITS;
+
+// Arbeitet die Person an Tag d? d <= 0 = Vormonat (0 = letzter Tag)
+function worksOnCarry(plan, emp, d, carry = prevMonthCarry) {
+    return d >= 1 ? worksOn(plan, emp, d) : !!carry?.workDays.get(emp)?.has(d);
+}
+
+// Länge der Arbeitsserie, wenn an Tag d ein Dienst dazukommt (auch über den Monatsanfang)
+function runLengthWith(plan, emp, d) {
     let before = 0;
     let x = d - 1;
     while (x >= 1 && worksOn(plan, emp, x)) { before++; x--; }
     if (x === 0 && prevMonthCarry) before += prevMonthCarry.trailingWork.get(emp) || 0;
     let after = 0;
     for (let y = d + 1; worksOn(plan, emp, y); y++) after++;
-    return before + 1 + after > MAX_CONSECUTIVE_WORKDAYS;
+    return before + 1 + after;
+}
+
+// Würde ein Dienst an Tag d zu viele Arbeitstage am Stück ergeben?
+// Normalfall: höchstens 6. In der Ausnahme höchstens 12 und mind. 2 freie Tage in jedem 14-Tage-Zeitraum.
+function tooManyInARow(plan, emp, d) {
+    if (runLengthWith(plan, emp, d) > algoLimits.maxRun) return true;
+    if (algoLimits.maxRun <= MAX_CONSECUTIVE_WORKDAYS) return false;   // aus „höchstens 6“ folgen 2 freie Tage in 14
+    for (let s = d - 13; s <= d; s++) {
+        let n = 0;
+        for (let x = s; x < s + 14; x++) if (x === d || worksOnCarry(plan, emp, x)) n++;
+        if (n > 14 - MIN_FREE_DAYS_IN_14) return true;
+    }
+    return false;
+}
+
+// ---------- Freies Wochenende (§ 8 Abs. 3) ----------
+// Samstage der Wochenenden, die ganz im Monat liegen (Sa + So)
+function monthSaturdays(y = data.currentYear, m = data.currentMonth) {
+    const res = [], n = getDaysInMonth(y, m);
+    for (let d = 1; d < n; d++) if (new Date(y, m - 1, d).getDay() === 6) res.push(d);
+    return res;
+}
+// Frei = Sa und So kein Dienst/RTH und keine Nacht von Freitag auf Samstag (NEF ist keine Arbeitszeit)
+function weekendFree(plan, emp, sat, carry = prevMonthCarry) {
+    if (worksOn(plan, emp, sat) || worksOn(plan, emp, sat + 1)) return false;
+    if (sat === 1) return !carry?.nightLastDay.has(emp);
+    return !(plan[`${sat - 1}_Nacht`] === emp || plan[`${sat - 1}_WE_Nacht`] === emp);
+}
+function freeWeekendCount(plan, emp, carry = prevMonthCarry) {
+    return monthSaturdays().filter(s => weekendFree(plan, emp, s, carry)).length;
+}
+// Würde dieser Dienst das letzte freie Wochenende des Monats nehmen?
+function takesLastFreeWeekend(plan, emp, d, shift) {
+    const night = shift === 'Nacht' || shift === 'WE_Nacht';
+    const dow = getWeekday(d);                                   // 4 = Fr, 5 = Sa, 6 = So
+    const sat = dow === 5 ? d : dow === 6 ? d - 1 : (dow === 4 && night) ? d + 1 : 0;
+    if (!sat || !monthSaturdays().includes(sat) || !weekendFree(plan, emp, sat)) return false;
+    return freeWeekendCount(plan, emp) - 1 < MIN_FREE_WEEKENDS;
 }
 
 // Würde ein Nachtdienst an Tag d zu mehr als MAX_NIGHTS_IN_ROW Nächten am Stück führen?
@@ -150,6 +209,7 @@ function canWork(emp, d, shift, plan, mustAZV, canSpaetOrAZV, holidays) {
     if (mustAZV[emp]?.has(d) && shift !== 'Nacht' && shift !== 'WE_Nacht') return false;
     if (hasAnyAssignment(plan, emp, d)) return false;
     if (tooManyInARow(plan, emp, d)) return false;
+    if (algoLimits.freeWeekend && takesLastFreeWeekend(plan, emp, d, shift)) return false;
     if (d > 1 && plan[`${d-1}_Spaet`] === emp && (shift === 'Frueh' || shift === 'Frueh2' || shift === 'WE_Tag')) return false;
     // Nachtdienst: der Tag danach ist entweder wieder Nacht oder frei
     // (der 2. Tag nach der Nacht darf jede Schicht sein)
@@ -222,4 +282,60 @@ function buildNightSequences(days, holidays, plan) {
     }
     if (cur) seqs.push(cur);
     return seqs;
+}
+
+// ---------- Ausnahmen: nur für Dienste, die sonst offen bleiben ----------
+// Stufe 1: bis zu 12 Arbeitstage am Stück (2 freie Tage in 14 bleiben Pflicht), freies Wochenende bleibt.
+// Stufe 2: zusätzlich darf das letzte freie Wochenende genommen werden.
+// Ruhezeiten, Wünsche, Urlaub, Dauerregeln und Nachtgrenzen gelten immer.
+function fillGapsWithExceptions(plan, stats, active, nl, days, holidays, mustAZV, canSpaetOrAZV) {
+    const stages = [
+        { maxRun: MAX_CONSECUTIVE_WORKDAYS_FALLBACK, freeWeekend: true },
+        { maxRun: MAX_CONSECUTIVE_WORKDAYS_FALLBACK, freeWeekend: false }
+    ];
+    const isFA = id => active.find(x => x.id === id)?.role === 'FA';
+    try {
+        for (const stage of stages) {
+            algoLimits = stage;
+            for (let d = 1; d <= days; d++) {
+                const shifts = isWEorHoliday(d, holidays) ? REQUIRED_WEEKEND : ['Frueh', 'Spaet', 'Nacht', 'Frueh2'];
+                for (const shift of shifts) {
+                    if (plan[`${d}_${shift}`]) continue;
+                    const night = shift === 'Nacht' || shift === 'WE_Nacht';
+                    let cands = [];
+                    for (const e of active) {
+                        if (night && stats[e.id].night >= nl[e.id].max) continue;
+                        // Automatisches AZV darf weichen; Frei-Wunsch, Dauerregel und Erholungstag prüft canWork
+                        const azv = `${d}_AZV_${e.id}`, had = plan[azv];
+                        delete plan[azv];
+                        if (canWork(e.id, d, shift, plan, mustAZV, canSpaetOrAZV, holidays))
+                            cands.push({ e, run: runLengthWith(plan, e.id, d), load: stats[e.id].actual / (stats[e.id].aim || 1) });
+                        if (had) plan[azv] = had;
+                    }
+                    if (EARLY_SHIFTS.includes(shift) && !EARLY_SHIFTS.some(sl => isFA(plan[`${d}_${sl}`]))) {
+                        const fas = cands.filter(c => c.e.role === 'FA');
+                        if (fas.length) cands = fas;
+                    }
+                    if (!cands.length) continue;
+                    // möglichst kurze Serie, dann wer am wenigsten gearbeitet hat
+                    cands.sort((a, b) => a.run - b.run || a.load - b.load);
+                    const id = cands[0].e.id;
+                    if (plan[`${d}_AZV_${id}`]) { delete plan[`${d}_AZV_${id}`]; stats[id].azv--; }
+                    assignShift(plan, stats, id, d, shift, holidays);
+                    if (night) markRecovery(id, d, days, mustAZV, canSpaetOrAZV);
+                }
+            }
+        }
+    } finally { algoLimits = STRICT_LIMITS; }
+}
+
+// Strafpunkte für genutzte Ausnahmen (der beste Plan braucht möglichst wenige)
+function exceptionPenalty(plan, emp, days) {
+    let score = 0, run = prevMonthCarry?.trailingWork.get(emp) || 0;
+    for (let d = 1; d <= days; d++) {
+        run = worksOn(plan, emp, d) ? run + 1 : 0;
+        if (run > MAX_CONSECUTIVE_WORKDAYS) score += LONG_RUN_PENALTY;
+    }
+    if (freeWeekendCount(plan, emp) < MIN_FREE_WEEKENDS) score += NO_FREE_WEEKEND_PENALTY;
+    return score;
 }
